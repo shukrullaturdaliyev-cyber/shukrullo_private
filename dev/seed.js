@@ -105,6 +105,36 @@
   }
   addDataset({ name: 'english-quality-survey', text: rows.join('\n') });
 
+  // department CSS figures, so the derived KPI has a trend to draw
+  DB.dept = Object.assign(DB.dept, { standard: 80, css: [
+    { id: 'cs1', teacherId: 't1', month: '2026-09', rate: 88, note: '' },
+    { id: 'cs2', teacherId: 't2', month: '2026-09', rate: 79, note: 'evening group attendance' },
+    { id: 'cs3', teacherId: 't3', month: '2026-09', rate: 84, note: '' },
+    { id: 'cs4', teacherId: 't1', month: '2026-10', rate: 90, note: '' },
+    { id: 'cs5', teacherId: 't2', month: '2026-10', rate: 82, note: '' },
+    { id: 'cs6', teacherId: 't3', month: '2026-10', rate: 86, note: '' },
+    { id: 'cs7', teacherId: 't1', month: '2026-11', rate: 91, note: '' },
+    { id: 'cs8', teacherId: 't2', month: '2026-11', rate: 85, note: '' },
+    { id: 'cs9', teacherId: 't3', month: '2026-11', rate: 87, note: '' },
+  ] });
+
+  // KPIs: one derived from the figures above, one with a history, one deliberately
+  // empty — the desk should say "not measured yet" rather than invent a number.
+  DB.kpis = [
+    { id: 'kp1', name: 'Department CSS', unit: 'pct', direction: 'up', target: 90,
+      targetDate: '2027-12-31', source: 'deptcss', projectId: '',
+      note: 'Average of the per-teacher CSS figures on the department page.', history: [] },
+    { id: 'kp2', name: 'Exam checking automated', unit: 'pct', direction: 'up', target: 50,
+      targetDate: '', source: 'manual', projectId: '',
+      note: 'Share of exam checking done by the agent rather than by hand.', history: [] },
+    { id: 'kp3', name: 'Telegram subscribers', unit: 'count', direction: 'up', target: 2000,
+      targetDate: '2027-06-30', source: 'manual', projectId: '', note: '', history: [
+        { id: 'r1', date: '2026-09-30', value: 920, note: '' },
+        { id: 'r2', date: '2026-10-31', value: 1045, note: 'after the Desmos series' },
+        { id: 'r3', date: '2026-11-30', value: 1180, note: '' },
+      ] },
+  ];
+
   COLLECTIONS.forEach((c) => saveCollection(c, true));
   console.log('seeded');
   location.hash = '#work/overview';

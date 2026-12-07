@@ -4,8 +4,8 @@ A private, single-user operations dashboard with two faces and a set of shared m
 
 * **Work** — head of the Math department at an SAT-prep school: overview, teacher 1-1 journals read either by person
   or by month, a meeting log, a project board, a day-by-day QA observation plan, a department page (CSS rates, exam
-  results, class observations, the group register), a monthly and weekly report for top management, tasks, CSV
-  report engines.
+  results, class observations, the group register), KPIs against their targets, a monthly and weekly report for top
+  management, tasks, CSV report engines.
 * **CAU** (Central Asian University) — overview, timetable, courses with their own folders of files, tasks, lecture notes (*Konspekty*).
 * **Everywhere** — a Today page across both faces, a native calendar with two-way Google sync, habits, goals, a
   weekly review page, an Obsidian-style note vault, a health log, finances, settings.
@@ -119,9 +119,10 @@ temporarily if you want to seed the live desk, then delete it.
 
 ### Storage
 
-Ten KV keys hold the collections: `settings`, `notes` (the index only), `teachers`, `tasks`, `uni`,
-`finances`, `datasets`, `habits`, `goals`, `health`. Each note **body** lives in its own key `n_<id>` (`{"t": "…"}`) so a large vault
-never runs into a value-size limit; bodies load lazily, are cached in memory and saved debounced.
+Fifteen KV keys hold the collections: `settings`, `notes` (the index only), `teachers`, `tasks`, `uni`,
+`finances`, `datasets`, `habits`, `goals`, `health`, `dept`, `projects`, `meetings`, `qa`, `kpis`. Each note **body**
+lives in its own key `n_<id>` (`{"t": "…"}`) so a large vault never runs into a value-size limit; bodies load lazily,
+are cached in memory and saved debounced.
 
 Every save writes `localStorage` immediately and schedules a `PUT`. If the `PUT` fails the sync pill
 turns red ("not saved") and a toast appears — the local copy is never discarded. *Settings* has a
@@ -238,6 +239,30 @@ CSV scorecard can still attribute exam and survey files that name only a group.
 Each teacher's own page gains the same figures for them alone: latest CSS against the standard, pass rate across all
 their sittings, observations, groups, and a CSS trend once there are two months to compare.
 
+### The numbers with targets
+
+`Work → KPIs` holds the handful of figures the department is actually judged on — the CSS rate against 90% by the end
+of 2027, how much of the exam checking the agent has taken over, a subscriber count. A KPI is one number with a unit, a
+direction (higher is better, or lower), an optional target and a date to hit it by, and a history of dated readings.
+
+**Nothing is ever guessed.** A KPI with no reading on the record says *not measured yet* everywhere it appears,
+including in the report to management, which names it rather than quietly leaving it out. A 0 would travel upward as a
+fact, so the desk will not write one. What you half know — "about 85 or 86" — belongs in the note, not in a reading.
+
+**A derived KPI keeps no readings of its own.** The department CSS figure is the average of the per-teacher figures
+already on the department page, one reading a month, read fresh every time, so the two can never drift apart. It
+cannot be edited by hand and the page sends you to the department page instead.
+
+The list leads with where each one stands: latest, target, the gap, and whether it is on target, with the date of the
+reading and a sparkline behind. Each KPI's own page draws the whole history against a dashed target line, on an axis
+framed to the readings — a CSS rate moving between 83 and 90 is a flat line on an axis that runs 0 to 100 — and lists
+every reading with its note. A KPI can be pointed at a project on the board, and then shows on that project's page as
+what it is measured by.
+
+The report to top management carries a **Targets** section: where each figure stood at the end of the period, what it
+was at the end of the one before, the target, the gap and the date. A figure older than the period says so, so a
+November number never reads as last week's.
+
 ### One-to-ones, month by month
 
 The 1-1s page carries a strip of months running from the first journal entry to this one, with the number of
@@ -330,6 +355,8 @@ The report is built only from what is on the record; where a figure is missing i
   actions set alongside them, and one plain sentence of where that teacher stands, assembled only from figures that
   exist.
 - **Actions** — everything set in the period plus anything still open from before, with owner and status.
+- **Targets** — every KPI as it stood at the end of the period, against the period before, with the gap and the date
+  it is due. Anything never measured is named, not dropped.
 - **Exam results, class observations and CSS rate** — the sittings, the scored criteria and the monthly figures that
   sit behind the narrative. Observations booked but not yet carried out are named rather than silently omitted.
 - **Meetings** — every meeting held in the period with who was there, then each one's agenda, notes, decisions and

@@ -256,7 +256,7 @@ function download(filename, text, mime = 'application/json') {
 
 /* --------------------------------------------------- 2. storage + sync layer */
 
-const COLLECTIONS = ['settings', 'notes', 'teachers', 'tasks', 'uni', 'finances', 'datasets', 'habits', 'goals', 'health', 'dept', 'projects', 'meetings', 'qa'];
+const COLLECTIONS = ['settings', 'notes', 'teachers', 'tasks', 'uni', 'finances', 'datasets', 'habits', 'goals', 'health', 'dept', 'projects', 'meetings', 'qa', 'kpis'];
 const LS = 'desk:';
 const PASS_KEY = 'desk:pass';
 
@@ -287,6 +287,7 @@ const DEFAULTS = () => ({
   projects: [],
   meetings: [],
   qa: { title: 'QA of teachers', from: '', to: '', slots: [], pending: [] },
+  kpis: [],
 });
 
 let DB = DEFAULTS();
@@ -411,6 +412,13 @@ async function loadAll() {
   DB.meetings.forEach((m) => {
     ['actions', 'teacherIds'].forEach((k) => { if (!Array.isArray(m[k])) m[k] = []; });
     if (!MEETING_KINDS.some(([v]) => v === m.kind)) m.kind = 'other';
+  });
+  if (!Array.isArray(DB.kpis)) DB.kpis = [];
+  DB.kpis.forEach((k) => {
+    if (!Array.isArray(k.history)) k.history = [];
+    if (!KPI_UNITS.some(([v]) => v === k.unit)) k.unit = 'pct';
+    if (!KPI_DIRS.some(([v]) => v === k.direction)) k.direction = 'up';
+    if (!KPI_SOURCES.some(([v]) => v === k.source)) k.source = 'manual';
   });
   if (!Array.isArray(DB.finances.goals)) DB.finances.goals = [];
   ensureFinances();
@@ -603,6 +611,7 @@ const NAV = {
     { id: 'projects', label: 'Projects', ico: '⬢' },
     { id: 'qa', label: 'QA plan', ico: '◉' },
     { id: 'dept', label: 'Department', ico: '◫' },
+    { id: 'kpis', label: 'KPIs', ico: '◪' },
     { id: 'brief', label: 'Reports', ico: '❖' },
     { id: 'tasks', label: 'Tasks', ico: '▤' },
     { id: 'reports', label: 'Data files', ico: '▦' },
@@ -1084,6 +1093,7 @@ function renderWorkOverview(view) {
   const lateMs = overdueMilestones();
   const mtSoon = upcomingMeetings(7).filter((m) => m.date >= todayISO());
   const mtOpen = openMeetingActions();
+  const kpiOff = DB.kpis.filter(kpiOffTarget);
 
   // exam medians across every uploaded week — the department's pulse
   const pool = allExamRecords();
@@ -1100,6 +1110,7 @@ function renderWorkOverview(view) {
   if (cold.length) lines.push({ kind: 'warn', html: `<b>${cold.length}</b> unseen for 3+ weeks` });
   if (offTrack.length) lines.push({ kind: 'bad', html: `<b>${offTrack.length}</b> project${offTrack.length === 1 ? '' : 's'} not on track` });
   if (lateMs.length) lines.push({ kind: 'warn', html: `<b>${lateMs.length}</b> milestone${lateMs.length === 1 ? '' : 's'} past its date` });
+  if (kpiOff.length) lines.push({ kind: 'bad', html: `<b>${kpiOff.length}</b> KPI${kpiOff.length === 1 ? '' : 's'} off target` });
   if (mtSoon.length) lines.push({ kind: '', html: `<b>${mtSoon.length}</b> meeting${mtSoon.length === 1 ? '' : 's'} this week` });
   if (!lines.length) lines.push({ kind: 'good', html: DB.teachers.length ? 'Nothing overdue — a clear desk.' : 'Empty desk. Add a teacher to begin.' });
 
@@ -2117,7 +2128,415 @@ function renderDept(view) {
 }
 PAGES['work/dept'] = renderDept;
 
-/* ================================ 5c. the report that goes to top management */
+/* ============== 5d. the KPIs the department is judged by ==================
+ * A KPI here is one number with a target and a dated history. Two rules hold
+ * it honest. The desk never invents a reading: a KPI with nothing on the
+ * record reads "not measured yet" rather than 0, because a 0 would travel
+ * into the report to management as a fact. And a KPI that is derived from
+ * something already on the desk keeps no readings of its own, so the two can
+ * never drift apart — the department CSS figure is the average of the
+ * per-teacher figures on the department page, read fresh every time.
+ * ========================================================================= */
+
+const KPI_UNITS = [['pct', 'Percent'], ['count', 'Count']];
+const KPI_DIRS = [['up', 'Higher is better'], ['down', 'Lower is better']];
+const KPI_SOURCES = [
+  ['manual', 'Readings I enter'],
+  ['deptcss', 'Derived — average CSS from the department page'],
+];
+/** A reading older than this is worth noticing: the figure is going stale. */
+const KPI_STALE_DAYS = 60;
+
+const kpiById = (id) => DB.kpis.find((k) => k.id === id);
+const kpiUnit = (k) => (k.unit === 'count' ? '' : '%');
+const kpiDir = (k) => (k.direction === 'down' ? 'down' : 'up');
+const kpiDerived = (k) => k.source === 'deptcss';
+const kpiSourceLabel = (k) => labelOf(KPI_SOURCES, k.source, 'Readings I enter');
+/** A figure with its unit, or an em dash — never a 0 standing in for silence. */
+const kpiVal = (k, v) => (v == null ? '—' : `${round(Number(v), 1)}${kpiUnit(k)}`);
+const monthEndISO = (mk) => { const [y, m] = mk.split('-').map(Number); return toISO(new Date(y, m, 0)); };
+
+/** The department CSS KPI reads the department page rather than keeping its own
+ *  readings: one figure a month, the average across whoever has one. */
+function deptCssHistory() {
+  return [...new Set(cssRows().map((c) => c.month))].sort().map((mk) => {
+    const v = cssMonthAvg(mk);
+    if (v == null) return null;
+    const n = cssRows().filter((c) => c.month === mk).length;
+    return { id: `css-${mk}`, date: monthEndISO(mk), value: v, derived: true,
+      note: `average of ${n} teacher figure${n === 1 ? '' : 's'} for ${deptMonthName(mk)}` };
+  }).filter(Boolean);
+}
+/** Every reading, oldest first. Derived KPIs are computed, not stored. */
+const kpiHistory = (k) => (kpiDerived(k) ? deptCssHistory()
+  : [...(k.history || [])].sort((a, b) => String(a.date).localeCompare(String(b.date))));
+const kpiLatest = (k) => kpiHistory(k).slice(-1)[0] || null;
+/** The last reading on or before a date — what a report for that period quotes. */
+const kpiAsAt = (k, iso) => kpiHistory(k).filter((r) => r.date <= iso).slice(-1)[0] || null;
+
+const kpiTarget = (k) => {
+  const n = Number(k.target);
+  return k.target === '' || k.target == null || !Number.isFinite(n) ? null : n;
+};
+/** Met, missed, or null when there is no target or nothing measured yet. */
+function kpiMet(k) {
+  const t = kpiTarget(k), r = kpiLatest(k);
+  if (t == null || !r) return null;
+  return kpiDir(k) === 'down' ? Number(r.value) <= t : Number(r.value) >= t;
+}
+/** How far short of the target, signed so a positive number is always a gap. */
+function kpiGap(k) {
+  const t = kpiTarget(k), r = kpiLatest(k);
+  if (t == null || !r) return null;
+  return round(kpiDir(k) === 'down' ? Number(r.value) - t : t - Number(r.value), 1);
+}
+const kpiUnmeasured = (k) => !kpiLatest(k);
+const kpiOffTarget = (k) => kpiMet(k) === false;
+function kpiStale(k) {
+  const r = kpiLatest(k);
+  return !!r && daysBetween(fromISO(r.date), new Date()) > KPI_STALE_DAYS;
+}
+/** The pill that says where a KPI stands, in one word. */
+function kpiPill(k) {
+  if (kpiUnmeasured(k)) return `<span class="pill">not measured</span>`;
+  const met = kpiMet(k);
+  if (met == null) return `<span class="pill">no target</span>`;
+  return met ? `<span class="pill ok">on target</span>` : `<span class="pill bad">off target</span>`;
+}
+/** A y-axis that frames the readings rather than the whole scale: a CSS rate
+ *  moving between 83 and 90 is a flat line on an axis that runs 0 to 100. */
+function kpiAxis(k, hist, target) {
+  const vals = hist.map((x) => Number(x.value)).filter(Number.isFinite)
+    .concat(target == null ? [] : [target]);
+  if (!vals.length) return { beginAtZero: true };
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.25, k.unit === 'pct' ? 2 : Math.max(hi * 0.05, 1));
+  const out = { suggestedMin: Math.max(0, lo - pad), suggestedMax: hi + pad };
+  if (k.unit === 'pct') out.suggestedMax = Math.min(100, out.suggestedMax);
+  return out;
+}
+
+/** Movement between two readings, in the KPI's own unit. */
+function kpiMoved(k, now, before) {
+  if (!now || !before) return '';
+  const d = round(Number(now.value) - Number(before.value), 1);
+  if (!d) return 'level';
+  return `${d > 0 ? '+' : ''}${d}${kpiUnit(k)}`;
+}
+
+/* ---- dialogs ---- */
+
+const kpiProjectOptions = (sel) => [`<option value=""${sel ? '' : ' selected'}>— none —</option>`]
+  .concat(DB.projects.filter((p) => p.status !== 'dropped')
+    .map((p) => `<option value="${attr(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`)).join('');
+const optionList = (list, sel) => list
+  .map(([v, l]) => `<option value="${attr(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join('');
+
+function kpiDialog(existing) {
+  const k = existing || { id: uid(), name: '', unit: 'pct', direction: 'up', target: '',
+    targetDate: '', source: 'manual', projectId: '', note: '', history: [] };
+  openDialog({
+    title: existing ? 'Edit KPI' : 'New KPI',
+    body: `
+      <label class="f"><span>What is measured</span><input name="name" value="${attr(k.name)}"
+        placeholder="e.g. Department CSS" autofocus></label>
+      <div class="row">
+        <label class="f"><span>Unit</span><select name="unit">${optionList(KPI_UNITS, k.unit)}</select></label>
+        <label class="f"><span>Which way is good</span><select name="direction">${optionList(KPI_DIRS, kpiDir(k))}</select></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>Target</span><input name="target" inputmode="decimal" value="${attr(k.target)}"
+          placeholder="leave empty if there is none"></label>
+        <label class="f"><span>By when</span><input name="targetDate" type="date" value="${attr(k.targetDate || '')}"></label>
+      </div>
+      <label class="f"><span>Where the readings come from</span>
+        <select name="source">${optionList(KPI_SOURCES, k.source || 'manual')}</select></label>
+      <label class="f"><span>Project it belongs to</span>
+        <select name="projectId">${kpiProjectOptions(k.projectId || '')}</select></label>
+      <label class="f"><span>Note</span><textarea name="note" rows="2"
+        placeholder="How it is measured, or where the figure comes from">${esc(k.note || '')}</textarea></label>
+      <p class="mini">A derived KPI keeps no readings of its own — it is the average of the per-teacher CSS
+      figures on the department page, so the two can never disagree. Anything you only half know belongs in
+      the note, not in a reading: the report quotes readings as fact.</p>`,
+    extraFooter: existing ? `<button type="button" class="btn danger left" id="delkpi">Delete</button>` : '',
+    onOpen: (dlg, close) => {
+      const del = $('#delkpi', dlg);
+      if (del) del.addEventListener('click', () => confirmDialog('Delete this KPI?',
+        `“${k.name}” and every reading on it go. The department page is untouched.`, () => {
+          DB.kpis = DB.kpis.filter((x) => x.id !== k.id);
+          close(); go('work/kpis'); saveRender('kpis');
+        }));
+    },
+    onSubmit: (d) => {
+      const name = d.name.trim();
+      if (!name) { toast('A KPI needs a name.', 'bad'); return false; }
+      if (DB.kpis.some((x) => x.id !== k.id && norm(x.name) === norm(name))) {
+        toast('There is already a KPI with that name.', 'bad'); return false;
+      }
+      const unit = KPI_UNITS.some(([v]) => v === d.unit) ? d.unit : 'pct';
+      let target = null;
+      if (String(d.target).trim()) {
+        target = Number(d.target);
+        if (!Number.isFinite(target)) { toast('A target has to be a number, or empty.', 'bad'); return false; }
+        if (unit === 'pct' && (target < 0 || target > 100)) { toast('A percentage target sits between 0 and 100.', 'bad'); return false; }
+        if (unit === 'count' && target < 0) { toast('A count target cannot be negative.', 'bad'); return false; }
+      }
+      if (d.targetDate && !target) { toast('A date to hit by needs a target to go with it.', 'bad'); return false; }
+      const source = KPI_SOURCES.some(([v]) => v === d.source) ? d.source : 'manual';
+      if (source === 'deptcss') {
+        if (DB.kpis.some((x) => x.id !== k.id && x.source === 'deptcss')) {
+          toast('The department CSS figure is already tracked by another KPI.', 'bad'); return false;
+        }
+        if (unit !== 'pct') { toast('The department CSS figure is a percentage.', 'bad'); return false; }
+      }
+      Object.assign(k, { name, unit, direction: KPI_DIRS.some(([v]) => v === d.direction) ? d.direction : 'up',
+        target: target == null ? '' : target, targetDate: target == null ? '' : d.targetDate,
+        source, projectId: d.projectId || '', note: d.note.trim() });
+      if (!Array.isArray(k.history)) k.history = [];
+      if (!existing) DB.kpis.push(k);
+      saveRender('kpis');
+    },
+  });
+}
+
+function kpiReadingDialog(k, existing) {
+  if (kpiDerived(k)) {
+    toast('This KPI is derived from the department page — record a CSS rate there instead.', 'bad');
+    return;
+  }
+  const r = existing || { id: uid(), date: todayISO(), value: '', note: '' };
+  openDialog({
+    title: existing ? 'Edit reading' : `New reading · ${k.name}`,
+    body: `
+      <div class="row">
+        <label class="f"><span>As at</span><input name="date" type="date" value="${attr(r.date)}"></label>
+        <label class="f"><span>Value${kpiUnit(k) ? ' (%)' : ''}</span><input name="value" inputmode="decimal"
+          value="${attr(r.value)}" placeholder="${attr(k.unit === 'count' ? 'e.g. 920' : 'e.g. 86')}" autofocus></label>
+      </div>
+      <label class="f"><span>Note</span><input name="note" value="${attr(r.note || '')}"
+        placeholder="What the figure turned on"></label>
+      <p class="mini">The date is the day the figure was true, not the day you typed it — that is what the
+      report reads when it asks where this stood at the end of a period.</p>`,
+    extraFooter: existing ? `<button type="button" class="btn danger left" id="delread">Delete</button>` : '',
+    onOpen: (dlg, close) => {
+      const del = $('#delread', dlg);
+      if (del) del.addEventListener('click', () => {
+        k.history = (k.history || []).filter((x) => x.id !== r.id);
+        close(); saveRender('kpis');
+      });
+    },
+    onSubmit: (d) => {
+      const value = Number(d.value);
+      if (!d.date) { toast('A reading needs the date it was true.', 'bad'); return false; }
+      if (!String(d.value).trim() || !Number.isFinite(value)) { toast('A reading needs a number.', 'bad'); return false; }
+      if (k.unit === 'pct' && (value < 0 || value > 100)) { toast('A percentage sits between 0 and 100.', 'bad'); return false; }
+      if (k.unit === 'count' && value < 0) { toast('A count cannot be negative.', 'bad'); return false; }
+      if ((k.history || []).some((x) => x.id !== r.id && x.date === d.date)) {
+        toast('There is already a reading for that date — edit it instead.', 'bad'); return false;
+      }
+      Object.assign(r, { date: d.date, value, note: d.note.trim() });
+      if (!Array.isArray(k.history)) k.history = [];
+      if (!existing) k.history.push(r);
+      saveRender('kpis');
+    },
+  });
+}
+
+/* ---- the KPI pages ---- */
+
+function renderKpis(view, r) {
+  if (r.param) return renderKpiPage(view, r);
+
+  topbar('KPIs', { actions: `<button class="btn primary" id="newkpi">+ KPI</button>` });
+
+  if (!DB.kpis.length) {
+    view.innerHTML = emptyState('No KPIs yet',
+      'A KPI is one number with a target and a dated history — the department CSS rate against 90%, '
+      + 'how much of the checking is automated, a subscriber count. The report to management quotes them.',
+      `<button class="btn sm" data-act="new">Add the first one</button>`);
+    on('[data-act="new"]', 'click', () => kpiDialog(), view);
+    $('#newkpi').addEventListener('click', () => kpiDialog());
+    return;
+  }
+
+  const off = DB.kpis.filter(kpiOffTarget);
+  const blank = DB.kpis.filter(kpiUnmeasured);
+  const stale = DB.kpis.filter((k) => !kpiUnmeasured(k) && kpiStale(k));
+  const onTarget = DB.kpis.filter((k) => kpiMet(k) === true);
+
+  const lines = [];
+  if (off.length) lines.push({ kind: 'bad', html: `<b>${off.length}</b> off target` });
+  if (blank.length) lines.push({ kind: 'warn', html: `<b>${blank.length}</b> never measured` });
+  if (stale.length) lines.push({ kind: 'warn', html: `<b>${stale.length}</b> not read in ${KPI_STALE_DAYS} days` });
+  if (onTarget.length) lines.push({ kind: 'good', html: `<b>${onTarget.length}</b> on target` });
+  if (!lines.length) lines.push({ kind: '', html: 'No targets set yet.' });
+
+  const rows = DB.kpis.map((k) => {
+    const latest = kpiLatest(k);
+    const hist = kpiHistory(k);
+    const prev = hist.slice(-2)[0] || null;
+    const gap = kpiGap(k);
+    const t = kpiTarget(k);
+    return `<tr class="click" data-kpi="${attr(k.id)}" style="cursor:pointer">
+      <td style="white-space:nowrap">${esc(k.name)}${kpiDerived(k) ? ' <span class="pill">derived</span>' : ''}</td>
+      <td class="n">${latest ? esc(kpiVal(k, latest.value)) : '<span style="color:var(--tx-3)">—</span>'}</td>
+      <td class="n" style="white-space:nowrap">${t == null ? '<span style="color:var(--tx-3)">—</span>' : esc(kpiVal(k, t))
+        + (k.targetDate ? `<div class="m" style="color:var(--tx-3)">by ${esc(fmtDate(k.targetDate))}</div>` : '')}</td>
+      <td class="n" style="white-space:nowrap">${gap == null ? '<span style="color:var(--tx-3)">—</span>'
+        : gap > 0 ? `<span style="color:var(--bad)">${esc(round(gap, 1) + kpiUnit(k))} short</span>`
+        : `<span style="color:var(--ok)">${esc(round(-gap, 1) + kpiUnit(k))} clear</span>`}</td>
+      <td class="n">${kpiPill(k)}</td>
+      <td class="n" style="color:var(--tx-3);white-space:nowrap">${latest
+        ? esc(fmtDate(latest.date, { day: 'numeric', month: 'short', year: 'numeric' }))
+          + (kpiStale(k) ? ' <span class="pill warn">stale</span>' : '')
+        : 'nothing on the record'}</td>
+      <td class="n">${sparkline(hist.map((x) => Number(x.value)), { w: 70, h: 20 })
+        || (prev ? '' : '<span style="color:var(--tx-3)">—</span>')}</td>
+    </tr>`;
+  }).join('');
+
+  view.innerHTML = `
+    ${hero('KPIs', `${DB.kpis.length} measure${DB.kpis.length === 1 ? '' : 's'} on the record`, lines,
+      `<button class="btn sm" data-act="new">+ KPI</button>`)}
+
+    ${panel('Where each one stands', `<div class="scroll-x"><table class="data">
+      <thead><tr><th>Measure</th><th class="n">Latest</th><th class="n">Target</th><th class="n">Gap</th>
+        <th class="n"></th><th class="n">As at</th><th class="n">Trend</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`, { flush: true,
+      sub: 'press a row for its history and chart' })}
+
+    ${blank.length ? panel('Not measured yet', `<div class="list">${blank.map((k) => `
+      <div class="list-row">
+        <div class="grow click" data-kpi="${attr(k.id)}"><div class="t">${esc(k.name)}</div>
+          <div class="m">${esc(k.note || 'no reading on the record')}</div></div>
+        ${kpiTarget(k) == null ? '' : `<span class="pill">target ${esc(kpiVal(k, kpiTarget(k)))}</span>`}
+      </div>`).join('')}</div>`, { flush: true,
+      sub: 'the report says so rather than guessing a figure' }) : ''}`;
+
+  $('#newkpi').addEventListener('click', () => kpiDialog());
+  on('[data-act="new"]', 'click', () => kpiDialog(), view);
+  on('[data-kpi]', 'click', (e, el) => go(`work/kpis/${el.dataset.kpi}`), view);
+}
+
+function renderKpiPage(view, r) {
+  const k = kpiById(r.param);
+  if (!k) {
+    view.innerHTML = emptyState('KPI not found', 'It may have been deleted.',
+      `<button class="btn sm" data-act="back">Back to KPIs</button>`);
+    on('[data-act="back"]', 'click', () => go('work/kpis'), view);
+    return;
+  }
+
+  const hist = kpiHistory(k);
+  const latest = kpiLatest(k);
+  const prev = hist.slice(-2)[0] || null;
+  const t = kpiTarget(k);
+  const gap = kpiGap(k);
+  const left = k.targetDate ? daysUntil(k.targetDate) : null;
+
+  topbar(k.name, {
+    crumb: `<a href="${href('work/kpis')}">KPIs</a> · ${esc(kpiSourceLabel(k))}`,
+    actions: `${kpiDerived(k)
+      ? `<a class="btn sm" href="${href('work/dept')}">Department page</a>`
+      : `<button class="btn sm" id="kread">+ Reading</button>`}
+      <button class="btn" id="kedit">Edit</button>`,
+  });
+
+  const lines = [];
+  if (!latest) lines.push({ kind: 'warn', html: 'Not measured yet' });
+  else if (kpiStale(k)) lines.push({ kind: 'warn', html: `No reading since <b>${esc(fmtDate(latest.date))}</b>` });
+  if (t != null) {
+    const met = kpiMet(k);
+    lines.push({ kind: met == null ? '' : met ? 'good' : 'bad',
+      html: `Target <b>${esc(kpiVal(k, t))}</b>${k.targetDate ? ` by ${esc(fmtDate(k.targetDate))}` : ''}`
+        + (gap == null ? '' : gap > 0 ? ` — ${esc(round(gap, 1) + kpiUnit(k))} short` : ' — met') });
+  }
+  if (left != null && left >= 0 && kpiMet(k) === false) {
+    lines.push({ kind: left <= 90 ? 'warn' : '', html: `<b>${left}</b> day${left === 1 ? '' : 's'} to the target date` });
+  }
+  if (prev && latest) lines.push({ kind: '', html: `Moved <b>${esc(kpiMoved(k, latest, prev))}</b> on the reading before` });
+
+  const readings = [...hist].reverse();
+
+  view.innerHTML = `
+    ${hero(k.name, kpiSourceLabel(k), lines, kpiDerived(k) ? ''
+      : `<button class="btn sm" data-act="read">+ Reading</button>`)}
+
+    <div class="stats">
+      ${statBox(latest ? kpiVal(k, latest.value) : '—', 'latest reading',
+        latest ? `<div class="delta flat">${esc(fmtDate(latest.date))}</div>`
+          : `<div class="delta flat">nothing on the record</div>`)}
+      ${statBox(t == null ? '—' : kpiVal(k, t), 'target',
+        k.targetDate ? `<div class="delta flat">by ${esc(fmtDate(k.targetDate))}</div>` : '')}
+      ${statBox(gap == null ? '—' : (gap > 0 ? round(gap, 1) : round(-gap, 1)) + kpiUnit(k),
+        gap != null && gap <= 0 ? 'clear of target' : 'short of target',
+        gap == null ? '' : `<div class="delta ${gap > 0 ? 'down' : 'up'}">${gap > 0 ? 'to close' : 'in hand'}</div>`)}
+      ${statBox(String(hist.length), hist.length === 1 ? 'reading' : 'readings',
+        hist.length > 1 ? `<div class="spark-wrap">${sparkline(hist.map((x) => Number(x.value)))}</div>` : '')}
+    </div>
+
+    ${k.note ? panel('How it is measured', `<p class="rp-p">${esc(k.note)}</p>`) : ''}
+
+    ${hist.length >= 2
+      ? panel('The trend', `<div class="chart-wrap"><canvas id="kpiTrend"></canvas></div>`,
+        { sub: t == null ? 'every reading on the record' : `against the ${kpiVal(k, t)} target, dashed` })
+      : ''}
+
+    ${panel(`Readings · ${hist.length}`, readings.length ? `<div class="list">${readings.map((x) => `
+      <div class="list-row">
+        <div class="grow${kpiDerived(k) ? '' : ' click'}"${kpiDerived(k) ? '' : ` data-read="${attr(x.id)}"`}>
+          <div class="t">${esc(kpiVal(k, x.value))}
+            <span class="m" style="font-weight:400">· ${esc(fmtDate(x.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</span></div>
+          ${x.note ? `<div class="m">${esc(x.note)}</div>` : ''}
+        </div>
+        ${t != null && (kpiDir(k) === 'down' ? Number(x.value) <= t : Number(x.value) >= t)
+          ? `<span class="pill ok">at target</span>` : ''}
+      </div>`).join('')}</div>`
+      : emptyState('Nothing measured yet',
+        kpiDerived(k)
+          ? 'This KPI is the average of the per-teacher CSS figures. Record one on the department page and it appears here.'
+          : 'A KPI with no reading stays blank everywhere, including the report — the desk will not guess a number for it.',
+        kpiDerived(k) ? `<button class="btn sm" data-act="dept">Go to the department page</button>`
+          : `<button class="btn sm" data-act="read">Add the first reading</button>`),
+      { flush: true, sub: kpiDerived(k) ? 'read off the department page, newest first' : 'newest first' })}
+
+    ${k.projectId && projectById(k.projectId) ? panel('The project behind it', `<div class="list">
+      <div class="list-row"><div class="grow click" data-proj="${attr(k.projectId)}">
+        <div class="t">${esc(projectName(k.projectId))}</div>
+        <div class="m">${esc(projectStatusLabel((projectById(k.projectId) || {}).status))}</div></div></div>
+      </div>`, { flush: true }) : ''}`;
+
+  $('#kedit').addEventListener('click', () => kpiDialog(k));
+  const addBtn = $('#kread');
+  if (addBtn) addBtn.addEventListener('click', () => kpiReadingDialog(k));
+  on('[data-act="read"]', 'click', () => kpiReadingDialog(k), view);
+  on('[data-act="dept"]', 'click', () => go('work/dept'), view);
+  on('[data-read]', 'click', (e, el) => {
+    const x = (k.history || []).find((h) => h.id === el.dataset.read);
+    if (x) kpiReadingDialog(k, x);
+  }, view);
+  on('[data-proj]', 'click', (e, el) => go(`work/projects/${el.dataset.proj}`), view);
+
+  if (hist.length >= 2) {
+    const accent = cssVar('--accent') || PALETTE[0];
+    drawChart('kpiTrend', {
+      type: 'line',
+      data: {
+        labels: hist.map((x) => fmtDate(x.date, { day: 'numeric', month: 'short', year: '2-digit' })),
+        datasets: [
+          { label: k.name, data: hist.map((x) => Number(x.value)), borderColor: accent,
+            backgroundColor: accent, tension: .3, spanGaps: true, pointRadius: 3 },
+          ...(t == null ? [] : [{ label: `Target ${kpiVal(k, t)}`, data: hist.map(() => t),
+            borderColor: cssVar('--tx-3'), borderDash: [6, 4], pointRadius: 0, fill: false }]),
+        ],
+      },
+      options: { scales: { y: kpiAxis(k, hist, t) } },
+    });
+  }
+}
+PAGES['work/kpis'] = renderKpis;
+
+/* ================================ 5e. the report that goes to top management */
 
 /** A reporting period — a calendar month, or a Monday-to-Sunday week.
  *  It lives in the URL, so a filed report can be reopened at the same figures. */
@@ -2371,6 +2790,36 @@ function reportDoc(f) {
   if (say) {
     doc.push(RB.h('Summary'));
     doc.push(RB.p(say));
+  }
+
+  /* --- the standing targets, quoted as they stood at the end of the period --- */
+  if (DB.kpis.length) {
+    doc.push(RB.h('Targets'));
+    const asAt = DB.kpis.map((k) => {
+      const now = kpiAsAt(k, p.to);
+      const before = kpiAsAt(k, f.prev.to);
+      const t = kpiTarget(k);
+      // the gap is measured against where it stood then, not where it stands today
+      const gap = t == null || !now ? null
+        : round(kpiDir(k) === 'down' ? Number(now.value) - t : t - Number(now.value), 1);
+      return { k, now, before, t, gap };
+    });
+    doc.push(RB.table(['Measure', `At ${dayShort(p.to)}`, f.prev.label, 'Target', 'Gap', 'By when'],
+      asAt.map(({ k, now, before, t, gap }) => [
+        k.name,
+        // a figure older than the period says so, so a November number never reads as this week's
+        now ? kpiVal(k, now.value) + (now.date < p.from ? ` (as at ${dayShort(now.date)})` : '') : 'not measured',
+        before && now && before.id !== now.id ? `${kpiVal(k, before.value)} — ${kpiMoved(k, now, before)}`
+          : before ? kpiVal(k, before.value) : '—',
+        t == null ? '—' : kpiVal(k, t),
+        gap == null ? '—' : gap > 0 ? `${round(gap, 1)}${kpiUnit(k)} short` : 'met',
+        k.targetDate ? fmtDate(k.targetDate) : '—',
+      ])));
+    const blank = asAt.filter((x) => !x.now);
+    if (blank.length) {
+      doc.push(RB.note(`No figure is on the record for ${blank.map((x) => x.k.name).join(', ')}`
+        + `. The desk reports this rather than estimating it.`));
+    }
   }
 
   /* --- who was seen --- */
@@ -2713,7 +3162,7 @@ function renderBrief(view, r) {
 }
 PAGES['work/brief'] = renderBrief;
 
-/* ===================================== 5d. projects and meetings ==========
+/* ===================================== 5f. projects and meetings ==========
  * Running the department is not only conversations. These are the two other
  * things a head of department is actually accountable for: work that spans
  * weeks, and rooms full of people. Both feed the monthly report.
@@ -3114,6 +3563,7 @@ function renderProjectPage(view, r) {
   const updates = [...(p.updates || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const meets = meetingsForProject(p.id);
   const tasks = DB.tasks.filter((t) => t.project === p.id);
+  const pjKpis = DB.kpis.filter((k) => k.projectId === p.id);
   const people = (p.teacherIds || []).map(teacherById).filter(Boolean);
   const silent = projectSilence(p);
 
@@ -3189,8 +3639,19 @@ function renderProjectPage(view, r) {
         <div class="grow"><div class="t ${t.status === 'done' ? 'done-text' : ''}">${esc(t.title)}</div>
           <div class="m">${esc(STATUSES.find((x) => x[0] === t.status)[1])}${t.due ? ' · ' + esc(fmtDate(t.due)) : ''}</div></div>
         ${t.due && t.status !== 'done' ? `<span class="pill ${dueClass(t.due)}">${esc(relDays(t.due))}</span>` : ''}
-      </div>`).join('')}</div>`, { flush: true }) : ''}`;
+      </div>`).join('')}</div>`, { flush: true }) : ''}
 
+    ${pjKpis.length ? panel(`What it is measured by · ${pjKpis.length}`, `<div class="list">${pjKpis.map((k) => {
+      const latest = kpiLatest(k);
+      return `<div class="list-row">
+        <div class="grow click" data-kpi="${attr(k.id)}"><div class="t">${esc(k.name)}</div>
+          <div class="m">${latest ? `${esc(kpiVal(k, latest.value))} as at ${esc(fmtDate(latest.date))}`
+            : 'not measured yet'}${kpiTarget(k) == null ? '' : ` · target ${esc(kpiVal(k, kpiTarget(k)))}`}</div></div>
+        ${kpiPill(k)}
+      </div>`;
+    }).join('')}</div>`, { flush: true }) : ''}`;
+
+  on('[data-kpi]', 'click', (e, el) => go(`work/kpis/${el.dataset.kpi}`), view);
   $('#pjedit').addEventListener('click', () => projectDialog(p));
   $('#pjms').addEventListener('click', () => milestoneDialog(p));
   $('#pjupdate').addEventListener('click', () => updateDialog(p));
@@ -3353,7 +3814,7 @@ function renderMeetingPage(view, r) {
 PAGES['work/meetings'] = renderMeetings;
 
 
-/* ======================================== 5e. the QA observation plan =====
+/* ======================================== 5g. the QA observation plan =====
  * Project 1 has a shape no generic project board can hold: a day-by-day
  * schedule of individual classes, each of which needs its own write-up. It
  * gets its own page, built around the one question asked every evening —
