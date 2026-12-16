@@ -8153,7 +8153,7 @@ window.addEventListener('keydown', (e) => {
 
 const areaItems = () => (DB.areas && DB.areas.items) || [];
 const areaById = (id) => areaItems().find((a) => a.id === id);
-const AREA_ICONS = ['✈', '✎', '₮', '☾', '❋', '⚑', '✺', '◳', '✧', '◆', '♣', '☀'];
+const AREA_ICONS = ['✈', '✎', '₮', '☾', '❋', '⚑', '✺', '◳', '✧', '♡', '◆', '☀'];
 const AREA_LINKS = [
   ['', '— none —'], ['shared/finances', 'Finances'], ['shared/habits', 'Habits'], ['shared/health', 'Health'],
   ['shared/goals', 'Goals'], ['shared/calendar', 'Calendar'], ['shared/notes', 'Notes'], ['uni/overview', 'CAU'],
@@ -8285,6 +8285,7 @@ function seedAreas() {
     brand: mk('Personal brand', '✺', 'Restart content in March', { paused: true, pauseUntil: '2027-03-01' }),
     shop: mk('Shopping & life admin', '◳', 'Buy what is planned, nothing on impulse'),
     explore: mk('Exploring & free time', '✧', 'One new place every month'),
+    family: mk('Relationships & family', '♡', 'Time and attention for the people who matter', { notes: 'Private notes.' }),
   };
   const t = (area, title, due, extra = {}) => ({ id: uid(), face: 'life', title, due, link: '', notes: '', course: '', app: '', area: area.id,
     status: 'todo', progress: 0, steps: [], goal: '', project: '', repeat: null, ...extra });
@@ -8304,6 +8305,7 @@ function seedAreas() {
     t(A.startup, 'Startup work block', '2026-12-19', { repeat: { every: 'week', interval: 1, dom: 0 }, notes: 'Sat 10:00–12:00 and Sun 11:00–14:00.' }),
     t(A.brand, 'Restart content', '2027-03-01'),
     t(A.explore, 'Visit one new place', '2026-12-27', { repeat: { every: 'month', interval: 1, dom: 27 } }),
+    t(A.self, 'Weekly review, Sunday 10:00', '2026-12-20', { repeat: { every: 'week', interval: 1, dom: 0 }, notes: 'Progress in every area, spending, application statuses, next week\u2019s top 3. Use the Review page.' }),
   ];
   const hb = (area, name) => ({ id: uid(), name, cadence: 'daily', target: 7, created: todayISO(), archived: false, area: area.id });
   const habits = [
@@ -8315,9 +8317,20 @@ function seedAreas() {
   DB.tasks.push(...tasks);
   const have = new Set(habitItems(true).map((h) => norm(h.name)));
   DB.habits.items.push(...habits.filter((h) => !have.has(norm(h.name))));
-  save('areas', 'tasks', 'habits');
+  // money: three accounts and an application fund, skipping any that already exist
+  const fin = ensureFinances();
+  const accNames = new Set(fin.accounts.map((x) => norm(x.name)));
+  const savings = { id: uid(), name: 'Savings', currency: 'UZS', opening: 0, archived: false };
+  [{ id: uid(), name: 'Card', currency: 'UZS', opening: 0, archived: false },
+    { id: uid(), name: 'Cash', currency: 'UZS', opening: 0, archived: false }, savings]
+    .forEach((acc) => { if (!accNames.has(norm(acc.name))) fin.accounts.push(acc); });
+  if (!fin.goals.some((g) => norm(g.name) === 'application fund')) {
+    const sv = fin.accounts.find((x) => norm(x.name) === 'savings');
+    fin.goals.push({ id: uid(), name: 'Application fund', target: '', accountId: sv ? sv.id : '', saved: 0, due: '', note: 'Application fees, translations, CSCA. Target to decide.' });
+  }
+  save('areas', 'tasks', 'habits', 'finances');
   render();
-  toast('Nine areas set up with their first tasks and habits');
+  toast('Ten areas set up with their first tasks, habits and money accounts');
 }
 
 function completeTask(t) {
@@ -8401,7 +8414,7 @@ function renderLifeHome(view) {
         <thead><tr><th style="width:26%">Area</th><th style="width:16%">Status</th><th style="width:32%">Next step</th><th class="n" style="width:10%">Due</th><th style="width:16%">Progress</th></tr></thead>
         <tbody>${areas.map(areaRowHTML).join('')}</tbody></table></div>`
       : emptyState('No areas yet', 'Split life into areas — each gets its own page with tasks, dates, habits and notes.',
-        `<button class="btn sm primary" data-act="seed">Set up my 9 areas</button> <button class="btn sm" data-act="newarea">+ New area</button>`),
+        `<button class="btn sm primary" data-act="seed">Set up my areas</button> <button class="btn sm" data-act="newarea">+ New area</button>`),
       { flush: true, sub: areas.length ? 'open a row to see everything in that area' : '', actions: areas.length ? `<button class="btn sm ghost" data-act="newarea">+ Area</button>` : '' })}`;
 
   const acts = {
@@ -8430,7 +8443,7 @@ function renderAreaPage(view, r) {
         <div class="grow"><div class="t">${esc(x.name)}</div><div class="m">${esc(st.nextOpen || x.goal || '')}</div></div>
         <span class="pill ${st.status.cls}">${esc(st.status.label)}</span></div>`;
     }).join('')}</div>`, { flush: true })
-      : emptyState('No areas yet', 'Start from the plan or add your own.', `<button class="btn sm primary" data-act="seed">Set up my 9 areas</button>`);
+      : emptyState('No areas yet', 'Start from the plan or add your own.', `<button class="btn sm primary" data-act="seed">Set up my areas</button>`);
     $('#newarea').addEventListener('click', () => areaDialog(null));
     on('[data-goto]', 'click', (e, el) => go(el.dataset.goto), view);
     on('[data-act=seed]', 'click', seedAreas, view);
