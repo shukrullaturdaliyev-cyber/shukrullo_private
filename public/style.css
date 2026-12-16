@@ -42,6 +42,17 @@ html[data-theme="uni"] {
   --accent-ink: #06231a;
 }
 
+html[data-theme="life"] {
+  --bg: #141619;
+  --s1: #191c20;
+  --s2: #1f2328;
+  --s3: #272c32;
+  --line: #262a30;
+  --line-2: #323840;
+  --accent: #4fbf98;
+  --accent-ink: #08211a;
+}
+
 html[data-theme="notes"] {
   --bg: #1e1e1e;
   --s1: #222222;
@@ -943,3 +954,33 @@ a.covlab:hover { color: var(--tx); background: var(--s2); }
   .qaday { grid-template-columns: 1fr; gap: 4px; padding: 10px 0; }
   .qabranch { font-size: 10.5px; }
 }
+
+
+/* ---------------------------------------------------------- personal: areas */
+.adot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tx-3); vertical-align: middle; }
+.adot.ok { background: var(--ok); }
+.adot.warn { background: var(--warn); }
+.adot.bad { background: var(--bad); }
+.adot.idle { background: transparent; border: 1px solid var(--tx-3); }
+.navlink .trunc { min-width: 0; }
+.aico { display: inline-block; width: 22px; text-align: center; margin-right: 6px; color: var(--accent); }
+.arealink { color: var(--tx); text-decoration: none; font-weight: 500; }
+.arealink:hover { color: var(--accent); }
+.tblwrap { overflow-x: auto; }
+table.data.areas { min-width: 640px; }
+table.data tr.click { cursor: pointer; }
+table.data tr.dim td { color: var(--tx-3); }
+table.data td.muted { color: var(--tx-2); }
+.countdowns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 4px 0 18px; }
+.cd { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 44px;
+  background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 12px 14px; color: var(--tx); font: inherit; cursor: pointer; min-width: 0; }
+.cd:hover { border-color: var(--line-2); background: var(--s2); }
+.cd.soon { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--s1)); }
+.cd-n { font-family: var(--serif); font-size: 28px; line-height: 1; }
+.cd.soon .cd-n { color: var(--warn); }
+.cd-l { font-size: 13px; color: var(--tx-2); max-width: 100%; }
+.cd-d { font-size: 11.5px; color: var(--tx-3); font-family: var(--mono); }
+.tickbox { width: 18px; height: 18px; margin: 0 10px 0 0; accent-color: var(--accent); flex: 0 0 auto; cursor: pointer; }
+.areanotes { width: 100%; box-sizing: border-box; resize: vertical; background: var(--s1); color: var(--tx); border: 1px solid var(--line);
+  border-radius: var(--r-ctl); padding: 10px 12px; font: 13.5px/1.55 var(--ui); }
+.areanotes:focus { outline: none; border-color: var(--accent); }

@@ -256,7 +256,7 @@ function download(filename, text, mime = 'application/json') {
 
 /* --------------------------------------------------- 2. storage + sync layer */
 
-const COLLECTIONS = ['settings', 'notes', 'teachers', 'tasks', 'uni', 'finances', 'datasets', 'habits', 'goals', 'health', 'dept', 'projects', 'meetings', 'qa'];
+const COLLECTIONS = ['settings', 'notes', 'teachers', 'tasks', 'uni', 'finances', 'datasets', 'habits', 'goals', 'health', 'dept', 'projects', 'meetings', 'qa', 'areas'];
 const LS = 'desk:';
 const PASS_KEY = 'desk:pass';
 
@@ -272,7 +272,7 @@ const DEFAULTS = () => ({
     calcom: '',
     hiddenSources: [],
     collapsedFolders: [],
-    lastFace: 'work',
+    lastFace: 'life',
   },
   notes: [],
   teachers: [],
@@ -287,6 +287,7 @@ const DEFAULTS = () => ({
   projects: [],
   meetings: [],
   qa: { title: 'QA of teachers', from: '', to: '', slots: [], pending: [] },
+  areas: { items: [] },
 });
 
 let DB = DEFAULTS();
@@ -413,6 +414,8 @@ async function loadAll() {
     if (!MEETING_KINDS.some(([v]) => v === m.kind)) m.kind = 'other';
   });
   if (!Array.isArray(DB.finances.goals)) DB.finances.goals = [];
+  DB.areas = Object.assign({ items: [] }, DB.areas || {});
+  if (!Array.isArray(DB.areas.items)) DB.areas.items = [];
   ensureFinances();
   setSync(REMOTE ? 'cloud' : 'local');
 }
@@ -596,6 +599,10 @@ async function start() {
 /* ------------------------------------------------------- 4. shell + routing */
 
 const NAV = {
+  life: [
+    { id: 'home', label: 'Today', ico: '◈' },
+    { id: 'area', label: 'Areas', ico: '◫' },
+  ],
   work: [
     { id: 'overview', label: 'Overview', ico: '◇' },
     { id: 'teachers', label: '1-1s', ico: '☺' },
@@ -629,13 +636,13 @@ const NAV = {
 
 /** The two faces the desk wears, in switcher order. */
 const FACES = [
-  { id: 'work', label: 'Work', name: 'SATashkent — Math Department', title: 'SATashkent — Math Department' },
+  { id: 'life', label: 'Personal', name: 'Personal', title: 'Personal life — areas, plans, money, habits' },
   { id: 'uni', label: 'CAU', name: 'CAU', title: 'Central Asian University' },
 ];
 const FACE_IDS = FACES.map((f) => f.id);
 const isFace = (v) => FACE_IDS.includes(v);
 /** The last face that was not the shared one, for pages that belong to nobody. */
-const lastFace = () => (isFace(DB.settings.lastFace) ? DB.settings.lastFace : 'work');
+const lastFace = () => (isFace(DB.settings.lastFace) ? DB.settings.lastFace : 'life');
 
 function route() {
   const raw = (location.hash || '').replace(/^#\/?/, '');
@@ -643,7 +650,7 @@ function route() {
   let [face, page, param] = parts;
   if (!isFace(face) && face !== 'shared') face = lastFace();
   const pages = face === 'shared' ? NAV.shared : NAV[face];
-  if (!pages.some((p) => p.id === page)) page = face === 'shared' ? 'today' : 'overview';
+  if (!pages.some((p) => p.id === page)) page = face === 'shared' ? 'today' : face === 'life' ? 'home' : 'overview';
   return { face, page, param: param || '', rest: parts.slice(3) };
 }
 const currentFace = () => {
@@ -691,8 +698,9 @@ function renderShell() {
 function switchFace(face) {
   DB.settings.lastFace = face;
   save('settings');
-  go(`${face}/overview`);
-  if (location.hash === `#${face}/overview`) render();
+  const first = face === 'life' ? 'home' : 'overview';
+  go(`${face}/${first}`);
+  if (location.hash === `#${face}/${first}`) render();
 }
 
 function renderNav() {
@@ -716,6 +724,7 @@ function renderNav() {
       <span class="ico">${p.ico}</span>${esc(p.label)}${badge}</a>`;
   }).join('');
 
+  if (face === 'life') { renderLifeNav(r); return; }
   const groupTitle = { work: 'SATashkent — Math Department', uni: 'Central Asian University' }[face] || '';
   $('#nav').innerHTML =
     group(groupTitle, NAV[face], face,
@@ -752,7 +761,7 @@ function topbar(title, { crumb = '', actions = '' } = {}) {
 const PAGES = {}; // filled in by the module sections below
 
 /* Dense pages opt out of the reading measure the editorial layout imposes. */
-const WIDE_PAGES = new Set(['shared/calendar', 'shared/notes', 'uni/timetable', 'uni/konspekty',
+const WIDE_PAGES = new Set(['life/home', 'life/area', 'shared/calendar', 'shared/notes', 'uni/timetable', 'uni/konspekty',
   'work/reports', 'work/brief', 'work/tasks', 'work/projects', 'work/meetings', 'work/qa', 'uni/tasks']);
 
 function render() {
@@ -868,8 +877,8 @@ function shiftBy(stepDue, oldDue, newDue) {
   return toISO(addDays(fromISO(newDue), gap));
 }
 
-function taskDialog(existing, face, presetCourse, presetApp) {
-  const t = existing || { id: uid(), face, title: '', due: '', link: '', notes: '', course: presetCourse || '', app: presetApp || '', status: 'todo', progress: 0, steps: [] };
+function taskDialog(existing, face, presetCourse, presetApp, presetArea) {
+  const t = existing || { id: uid(), face, title: '', due: '', link: '', notes: '', course: presetCourse || '', app: presetApp || '', area: presetArea || '', status: 'todo', progress: 0, steps: [] };
   const steps = (t.steps || []).map((s) => ({ ...s }));
   const courses = DB.uni.courses || [];
 
@@ -888,6 +897,8 @@ function taskDialog(existing, face, presetCourse, presetApp) {
     </div>
     ${goalsOpen().length ? `<label class="f"><span>Serves goal</span><select name="goal"><option value="">— none —</option>
       ${goalsOpen().map((g) => `<option value="${attr(g.id)}"${t.goal === g.id ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select></label>` : ''}
+    ${face === 'life' && areaItems().length ? `<label class="f"><span>Area</span><select name="area"><option value="">— none —</option>
+      ${areaItems().map((a) => `<option value="${attr(a.id)}"${t.area === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>` : ''}
     ${face === 'uni' ? `<label class="f"><span>Course</span><select name="course"><option value="">— none —</option>
       ${courses.map((c) => `<option value="${attr(c.id)}"${t.course === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
     ${face === 'work' && liveProjects().length ? `<label class="f"><span>Project</span><select name="project"><option value="">— none —</option>
@@ -943,6 +954,7 @@ function taskDialog(existing, face, presetCourse, presetApp) {
         course: data.course || '', status: data.status, progress: Number(data.progress) || 0,
         project: data.project == null ? (t.project || '') : data.project,
         goal: data.goal == null ? (t.goal || '') : data.goal,
+        area: data.area == null ? (t.area || '') : data.area,
         steps: steps.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim() })),
         repeat: data.rev ? {
           every: data.rev, interval: clamp(Number(data.rint) || 1, 1, 52),
@@ -6024,6 +6036,8 @@ function accountDialog(existing) {
         <label class="f"><span>Opening balance</span><input name="opening" inputmode="decimal" value="${attr(a.opening || 0)}"></label>
       </div>
       <p class="mini">The opening balance is what was in this account before you started recording here. Day-to-day corrections are better done with <b>Set balance</b>, which writes an adjustment you can see in the list.</p>
+      ${areaItems().length ? `<label class="f"><span>Area</span><select name="area"><option value="">— none —</option>
+        ${areaItems().map((a) => `<option value="${attr(a.id)}"${h.area === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>` : ''}
       ${existing ? `<label class="f"><span><input type="checkbox" name="archived"${a.archived ? ' checked' : ''}> Archive (hide from lists, keep the history)</span></label>` : ''}`,
     extraFooter: existing ? `<button type="button" class="btn danger left" id="delacc">Delete</button>` : '',
     onOpen: (dlg, close) => {
@@ -7321,6 +7335,7 @@ function habitDialog(existing) {
         name, cadence: data.cadence === 'weekly' ? 'weekly' : 'daily',
         target: clamp(Number(data.target) || 3, 1, 7),
         archived: !!data.archived,
+        area: data.area == null ? (h.area || '') : data.area,
       });
       if (!existing) DB.habits.items.push(h);
       saveRender('habits');
@@ -7616,6 +7631,8 @@ function goalDialog(existing) {
         </select></label>
         <label class="f"><span>Deadline (optional)</span><input name="due" type="date" value="${attr(g.due || '')}"></label>
       </div>
+      ${areaItems().length ? `<label class="f"><span>Area</span><select name="area"><option value="">— none —</option>
+        ${areaItems().map((a) => `<option value="${attr(a.id)}"${g.area === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>` : ''}
       <label class="f"><span>Why it matters</span><textarea name="why" rows="2" placeholder="The reason you will still care in November">${esc(g.why || '')}</textarea></label>
       <label class="f"><span>How you will know</span><input name="target" value="${attr(g.target || '')}" placeholder="e.g. every teacher observed twice"></label>
       <label class="f"><span>Progress (used only while no tasks are linked)</span>
@@ -7639,6 +7656,7 @@ function goalDialog(existing) {
       Object.assign(g, {
         title, horizon: data.horizon, why: data.why.trim(), target: data.target.trim(),
         due: data.due || '', progress: Number(data.progress) || 0, done: !!data.done,
+        area: data.area == null ? (g.area || '') : data.area,
       });
       if (!existing) DB.goals.items.push(g);
       saveRender('goals');
@@ -8127,6 +8145,382 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.body.classList.contains('zen')) document.body.classList.remove('zen');
 });
 
+/* ======================================================= personal: areas */
+/* The Personal face: a Today home and one page per area of life. An area owns
+   tasks (face 'life', field `area`), habits and goals that point at it, plus a
+   goal line, a notes field and an optional link to a page that holds its data
+   (Finances for money, Health for sleep, the CAU face for the degree). */
+
+const areaItems = () => (DB.areas && DB.areas.items) || [];
+const areaById = (id) => areaItems().find((a) => a.id === id);
+const AREA_ICONS = ['✈', '✎', '₮', '☾', '❋', '⚑', '✺', '◳', '✧', '◆', '♣', '☀'];
+const AREA_LINKS = [
+  ['', '— none —'], ['shared/finances', 'Finances'], ['shared/habits', 'Habits'], ['shared/health', 'Health'],
+  ['shared/goals', 'Goals'], ['shared/calendar', 'Calendar'], ['shared/notes', 'Notes'], ['uni/overview', 'CAU'],
+];
+
+const areaTasks = (a) => DB.tasks.filter((t) => t.area === a.id);
+const areaHabits = (a) => habitItems().filter((h) => h.area === a.id);
+const areaGoals = (a) => goalItems().filter((g) => g.area === a.id && !g.done);
+
+/** Open dated work in an area — task deadlines and undone steps — soonest first. */
+function areaDeadlines(a) {
+  const rows = [];
+  areaTasks(a).filter((t) => t.status !== 'done').forEach((t) => {
+    if (t.due) rows.push({ id: t.id, label: t.title, due: t.due, kind: 'task', task: t });
+    (t.steps || []).forEach((st) => {
+      if (st.due && !st.done) rows.push({ id: t.id, label: `${t.title} › ${st.text}`, due: st.due, kind: 'step', task: t });
+    });
+  });
+  return rows.sort((x, y) => x.due.localeCompare(y.due));
+}
+
+function areaState(a) {
+  const tasks = areaTasks(a);
+  const open = tasks.filter((t) => t.status !== 'done');
+  const done = tasks.filter((t) => t.status === 'done').length + sum(tasks.map((t) => (t.history || []).length));
+  const total = tasks.length + sum(tasks.map((t) => (t.history || []).length));
+  const dl = areaDeadlines(a);
+  const next = dl[0] || null;
+  const overdue = dl.filter((d) => daysUntil(d.due) < 0);
+  const habits = areaHabits(a);
+  const habitsDone = habits.filter((h) => isTicked(h.id, todayISO())).length;
+  let status;
+  if (a.paused) status = { label: a.pauseUntil ? `Paused until ${fmtDate(a.pauseUntil, { day: 'numeric', month: 'short' })}` : 'Paused', cls: '' };
+  else if (overdue.length) status = { label: `${overdue.length} overdue`, cls: 'bad' };
+  else if (next && daysUntil(next.due) <= 7) status = { label: 'Due soon', cls: 'warn' };
+  else if (open.length || habits.length) status = { label: 'On track', cls: 'ok' };
+  else status = { label: 'Nothing planned', cls: '' };
+  const nextOpen = next ? next.label : (open[0] ? open[0].title : (habits[0] ? habits[0].name : ''));
+  let progress = null, progressText = '';
+  if (total) { progress = done / total; progressText = `${done}/${total} tasks`; }
+  else if (habits.length) { progress = habitsDone / habits.length; progressText = `${habitsDone}/${habits.length} habits today`; }
+  return { open, done, total, next, overdue, habits, habitsDone, status, nextOpen, progress, progressText, dl };
+}
+
+function renderLifeNav(r) {
+  const navArea = r.face === 'life' && r.page === 'area' ? r.param : '';
+  const link = (hash, ico, label, current, meta = '', dot = '') => `<a class="navlink" href="${href(hash)}"${current ? ' aria-current="page"' : ''}>
+      <span class="ico">${dot || ico}</span><span class="trunc">${esc(label)}</span>${meta ? `<span class="badge">${esc(meta)}</span>` : ''}</a>`;
+  const areas = areaItems().map((a) => {
+    const st = areaState(a);
+    const dot = `<span class="adot ${a.paused ? 'idle' : st.status.cls}" aria-hidden="true"></span>`;
+    const meta = a.paused ? '' : st.next ? (daysUntil(st.next.due) < 0 ? 'late' : `${daysUntil(st.next.due)}d`) : '';
+    return link(`life/area/${a.id}`, a.ico, a.name, navArea === a.id, meta, dot);
+  }).join('');
+  $('#nav').innerHTML =
+    `<div class="navgroup">Personal</div>` +
+    link('life/home', '◈', 'Today', r.face === 'life' && r.page === 'home') +
+    `<div class="navgroup">Areas</div>` +
+    (areas || `<div class="mini" style="padding:4px 10px">No areas yet</div>`) +
+    `<a class="navlink" href="#" data-newarea><span class="ico">+</span>New area</a>` +
+    `<div class="navgroup">Everywhere</div>` +
+    NAV.shared.filter((p) => p.id !== 'today').map((p) => link(`shared/${p.id}`, p.ico, p.label, r.face === 'shared' && r.page === p.id)).join('');
+  const na = $('[data-newarea]', $('#nav'));
+  if (na) na.addEventListener('click', (e) => { e.preventDefault(); areaDialog(null); });
+
+  const mob = [{ face: 'life', id: 'home', ico: '◈', label: 'Today' }, { face: 'life', id: 'area', ico: '◫', label: 'Areas' },
+    { face: 'shared', id: 'calendar', ico: '▣', label: 'Calendar' }, { face: 'shared', id: 'habits', ico: '✓', label: 'Habits' },
+    { face: 'shared', id: 'finances', ico: '₮', label: 'Money' }];
+  $('#mobilebar').innerHTML = mob.map((p) => {
+    const active = r.face === p.face && r.page === p.id;
+    return `<a href="${href(`${p.face}/${p.id}`)}"${active ? ' aria-current="page"' : ''}><span class="ico">${p.ico}</span>${esc(p.label)}</a>`;
+  }).join('');
+}
+
+function areaDialog(existing) {
+  const a = existing || { id: uid(), name: '', ico: AREA_ICONS[areaItems().length % AREA_ICONS.length], goal: '', link: '', paused: false, pauseUntil: '', notes: '' };
+  openDialog({
+    title: existing ? 'Edit area' : 'New area',
+    body: `
+      <label class="f"><span>Area</span><input name="name" value="${attr(a.name)}" placeholder="e.g. Study abroad 2027"></label>
+      <label class="f"><span>Goal for this area</span><input name="goal" value="${attr(a.goal || '')}" placeholder="What does good look like here"></label>
+      <div class="row">
+        <label class="f"><span>Icon</span><select name="ico">${AREA_ICONS.map((i) => `<option value="${i}"${a.ico === i ? ' selected' : ''}>${i}</option>`).join('')}</select></label>
+        <label class="f"><span>Its data lives on</span><select name="link">${AREA_LINKS.map(([v, l]) => `<option value="${v}"${(a.link || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <div class="row">
+        <label class="f"><span><input type="checkbox" name="paused"${a.paused ? ' checked' : ''}> Paused for now</span></label>
+        <label class="f"><span>Restart on (optional)</span><input name="pauseUntil" type="date" value="${attr(a.pauseUntil || '')}"></label>
+      </div>`,
+    extraFooter: existing ? `<button type="button" class="btn danger left" id="delarea">Delete</button>` : '',
+    onOpen: (dlg, close) => {
+      const del = $('#delarea', dlg);
+      if (del) del.addEventListener('click', () => {
+        const n = areaTasks(a).length;
+        confirmDialog('Delete area', `“${a.name}” goes. ${n ? `Its ${n} task${n === 1 ? '' : 's'} stay, without an area.` : 'It has no tasks.'}`, () => {
+          DB.areas.items = areaItems().filter((x) => x.id !== a.id);
+          DB.tasks.forEach((t) => { if (t.area === a.id) t.area = ''; });
+          habitItems(true).forEach((h) => { if (h.area === a.id) h.area = ''; });
+          goalItems().forEach((g) => { if (g.area === a.id) g.area = ''; });
+          close(); save('areas', 'tasks', 'habits', 'goals'); go('life/home'); render(); toast('Area deleted');
+        });
+      });
+    },
+    onSubmit: (data) => {
+      const name = data.name.trim();
+      if (!name) { toast('An area needs a name.', 'bad'); return false; }
+      Object.assign(a, { name, goal: data.goal.trim(), ico: data.ico, link: data.link || '', paused: !!data.paused, pauseUntil: data.pauseUntil || '' });
+      if (!existing) DB.areas.items.push(a);
+      save('areas');
+      if (!existing) go(`life/area/${a.id}`);
+      render();
+    },
+  });
+}
+
+/** One click sets up the nine areas from the December plan, with their first tasks and habits. */
+function seedAreas() {
+  const mk = (name, ico, goal, extra = {}) => ({ id: uid(), name, ico, goal, link: '', paused: false, pauseUntil: '', notes: '', ...extra });
+  const A = {
+    abroad: mk('Study abroad 2027', '✈', 'An admission offer with a scholarship, starting September 2027',
+      { notes: 'Italy needs the full CAU first year with every exam passed.\nTsinghua is closed for winter break Jan 21 – Feb 17: submit before.\nStipendium Hungaricum closes Jan 15 at 14:00 CET (18:00 Tashkent).' }),
+    cau: mk('CAU & scholarship', '✎', 'Finish the first year cleanly and settle the scholarship', { link: 'uni/overview',
+      notes: 'Scholarship kept: finish year 1 at no cost.\nLost, Italy still on the list: pay the 40 mln UZS and pass every exam.\nLost, Italy dropped: don’t pay; ask CAU about academic leave.' }),
+    money: mk('Money', '₮', 'Spend on purpose, save first', { link: 'shared/finances',
+      notes: 'Payday: move 20–30% to savings first.\n48-hour rule for non-essential purchases.\nBus by default, taxi only when late.' }),
+    sleep: mk('Sleep & health', '☾', 'Up at 09:00, in bed by 01:00', { link: 'shared/health' }),
+    self: mk('Self-development', '❋', 'Read daily, learn on the commute, less scrolling', { link: 'shared/habits' }),
+    startup: mk('Startup', '⚑', 'Keep it moving at 5 hours a week until applications are done'),
+    brand: mk('Personal brand', '✺', 'Restart content in March', { paused: true, pauseUntil: '2027-03-01' }),
+    shop: mk('Shopping & life admin', '◳', 'Buy what is planned, nothing on impulse'),
+    explore: mk('Exploring & free time', '✧', 'One new place every month'),
+  };
+  const t = (area, title, due, extra = {}) => ({ id: uid(), face: 'life', title, due, link: '', notes: '', course: '', app: '', area: area.id,
+    status: 'todo', progress: 0, steps: [], goal: '', project: '', repeat: null, ...extra });
+  const tasks = [
+    t(A.abroad, 'Check Hong Kong application status', '2026-12-23'),
+    t(A.abroad, 'Register for the January CSCA sitting (csca.cn)', '2026-12-28'),
+    t(A.abroad, 'Italy: shortlist 2–3 universities (only if the CAU year is secured)', '2027-01-05'),
+    t(A.abroad, 'Shortlist 2–3 more Chinese CSC universities', '2027-01-10'),
+    t(A.abroad, 'Submit Stipendium Hungaricum', '2027-01-15', { notes: 'Deadline 15 Jan 2027, 14:00 CET = 18:00 Tashkent.' }),
+    t(A.abroad, 'Submit Tsinghua (round 2)', '2027-01-20', { notes: 'Round 2 closes Feb 28. Winter break Jan 21 – Feb 17, so submit before it.' }),
+    t(A.abroad, 'Draft Türkiye Bursları motivation essay', '2027-01-31'),
+    t(A.abroad, 'Submit Türkiye Bursları', '2027-02-10', { notes: 'Window 10 Jan – 20 Feb 2027. Confirm on the official site.' }),
+    t(A.cau, 'Final exam, 10:00–11:30', '2026-12-21'),
+    t(A.cau, 'Decide on the scholarship once results are out', ''),
+    t(A.money, 'Set up Card, Cash and Savings accounts', '2026-12-22'),
+    t(A.money, 'Set category budgets after 30 days of tracking', '2027-01-21'),
+    t(A.startup, 'Startup work block', '2026-12-19', { repeat: { every: 'week', interval: 1, dom: 0 }, notes: 'Sat 10:00–12:00 and Sun 11:00–14:00.' }),
+    t(A.brand, 'Restart content', '2027-03-01'),
+    t(A.explore, 'Visit one new place', '2026-12-27', { repeat: { every: 'month', interval: 1, dom: 27 } }),
+  ];
+  const hb = (area, name) => ({ id: uid(), name, cadence: 'daily', target: 7, created: todayISO(), archived: false, area: area.id });
+  const habits = [
+    hb(A.sleep, 'Up at 09:00'), hb(A.sleep, 'In bed by 01:00'),
+    hb(A.self, 'Read 20 minutes'), hb(A.self, 'No phone for the first 30 minutes'), hb(A.self, 'Language practice on the bus'),
+    hb(A.money, 'Log today’s spending'),
+  ];
+  DB.areas.items.push(...Object.values(A));
+  DB.tasks.push(...tasks);
+  const have = new Set(habitItems(true).map((h) => norm(h.name)));
+  DB.habits.items.push(...habits.filter((h) => !have.has(norm(h.name))));
+  save('areas', 'tasks', 'habits');
+  render();
+  toast('Nine areas set up with their first tasks and habits');
+}
+
+function completeTask(t) {
+  if (repeatOf(t)) { rollRepeat(t); toast(`Done — next one ${fmtDay(t.due).toLowerCase()}`); }
+  else { t.status = 'done'; t.doneOn = todayISO(); }
+  saveRender('tasks');
+}
+
+function habitTickRow(h, iso) {
+  const on = isTicked(h.id, iso);
+  return `<div class="hrow">
+    <button class="btn ${on ? 'primary' : ''} sm" data-tick="${attr(h.id)}" data-date="${iso}" style="flex:0 0 auto" aria-label="${on ? 'Untick' : 'Tick'} ${attr(h.name)}">${on ? '✓' : '○'}</button>
+    <div class="hmain"><div class="hname${on ? ' done-text' : ''}">${esc(h.name)}</div>
+      <div class="mini">${h.cadence === 'weekly' ? `${weekCount(h, iso)}/${Number(h.target) || 1} this week` : (streak(h) ? `${streak(h)}-day streak` : 'no streak yet')}</div></div>
+  </div>`;
+}
+
+function areaRowHTML(a) {
+  const st = areaState(a);
+  const pctv = st.progress == null ? null : Math.round(st.progress * 100);
+  return `<tr class="click${a.paused ? ' dim' : ''}" data-goto="life/area/${attr(a.id)}">
+    <td><a class="arealink" href="${href(`life/area/${a.id}`)}"><span class="aico">${esc(a.ico)}</span>${esc(a.name)}</a></td>
+    <td><span class="pill ${st.status.cls}">${esc(st.status.label)}</span></td>
+    <td class="muted">${esc(st.nextOpen || '—')}</td>
+    <td class="n">${st.next ? `<span class="${dueClass(st.next.due)}">${esc(fmtDate(st.next.due, { day: 'numeric', month: 'short' }))}</span>` : '—'}</td>
+    <td>${pctv == null ? '<span class="mini">—</span>' : `<div class="bar" style="max-width:120px"><i style="width:${pctv}%"></i></div><div class="mini">${esc(st.progressText)}</div>`}</td>
+  </tr>`;
+}
+
+function renderLifeHome(view) {
+  const iso = todayISO();
+  const now = new Date();
+  const areas = areaItems();
+  const live = habitItems();
+  const doneHabits = live.filter((h) => isTicked(h.id, iso));
+  const deadlines = FACE_IDS.flatMap((f) => deadlineRows(f).map((d) => ({ ...d, face: f })));
+  const overdue = deadlines.filter((d) => daysUntil(d.due) < 0);
+  const today = deadlines.filter((d) => daysUntil(d.due) === 0);
+  const ahead = deadlines.filter((d) => daysUntil(d.due) > 0);
+  const ne = nextExam();
+  const classes = classesToday(iso);
+
+  const lines = [];
+  if (overdue.length) lines.push({ kind: 'bad', html: `<b>${overdue.length}</b> overdue` });
+  if (today.length) lines.push({ kind: 'warn', html: `<b>${today.length}</b> due today` });
+  if (live.length) lines.push({ kind: '', html: `<b>${doneHabits.length}/${live.length}</b> habits done` });
+  if (ahead[0]) lines.push({ kind: daysUntil(ahead[0].due) <= 7 ? 'warn' : '', html: `next: ${esc(ahead[0].label)} <b>${esc(relDays(ahead[0].due))}</b>` });
+  if (!lines.length) lines.push({ kind: 'good', html: 'Nothing owed, nothing overdue.' });
+
+  topbar(' ');
+  $('#topbar').innerHTML = '';
+
+  const dlRow = (d) => `<div class="list-row click" data-open-task="${attr(d.id)}" data-face="${attr(d.face)}">
+    <div class="grow"><div class="t">${esc(d.label)}</div>
+      <div class="m">${esc(d.face === 'life' ? ((areaById((taskById(d.id) || {}).area) || {}).name || 'Personal') : faceName(d.face))}</div></div>
+    <span class="pill ${dueClass(d.due)}">${esc(fmtDay(d.due))}</span></div>`;
+
+  const chips = [...ahead.slice(0, 4).map((d) => ({ n: daysUntil(d.due), label: d.label, date: d.due, id: d.id, face: d.face }))];
+  if (ne && daysUntil(ne.date) >= 0 && chips.length < 4) chips.push({ n: daysUntil(ne.date), label: `${ne.course} exam`, date: ne.date });
+  chips.sort((x, y) => x.n - y.n);
+
+  view.innerHTML = `
+    ${hero(greeting(), now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), lines,
+      `${actBtn('+ Task', 'newtask')}${actBtn('Daily note', 'daily')}${actBtn('Weekly review', 'review')}`)}
+
+    <div class="grid g-side">
+      ${panel("Today's plan", (overdue.length || today.length || classes.length)
+        ? `<div class="list">${[...overdue, ...today].map(dlRow).join('')}${classes.map((s) => `<div class="list-row click" data-goto="uni/courses/${attr(s.courseId)}">
+            <div class="grow"><div class="t">${esc(courseName(s.courseId) || 'Class')}</div><div class="m">CAU · ${esc(titleCase(s.type || 'class'))}</div></div>
+            <span class="pill num">${esc(s.start)}–${esc(s.end)}</span></div>`).join('')}</div>`
+        : emptyState('Nothing due today', 'Overdue work and today’s deadlines land here first.', actBtn('Add a task', 'newtask')), { flush: true })}
+      ${panel(`Habits · ${doneHabits.length} of ${live.length}`, live.length
+        ? `<div class="hlist">${live.map((h) => habitTickRow(h, iso)).join('')}</div>`
+        : emptyState('No habits yet', 'Add the few things you want on autopilot.', actBtn('Add a habit', 'habits')), { flush: true })}
+    </div>
+
+    ${chips.length ? `<div class="countdowns">${chips.map((c) => `<button class="cd${c.n <= 7 ? ' soon' : ''}"${c.id ? ` data-open-task="${attr(c.id)}" data-face="${attr(c.face)}"` : ''}>
+        <span class="cd-n">${c.n === 0 ? 'today' : `${c.n}d`}</span><span class="cd-l trunc">${esc(c.label)}</span><span class="cd-d">${esc(fmtDate(c.date, { day: 'numeric', month: 'short' }))}</span></button>`).join('')}</div>` : ''}
+
+    ${panel('All areas', areas.length ? `<div class="tblwrap"><table class="data areas">
+        <thead><tr><th style="width:26%">Area</th><th style="width:16%">Status</th><th style="width:32%">Next step</th><th class="n" style="width:10%">Due</th><th style="width:16%">Progress</th></tr></thead>
+        <tbody>${areas.map(areaRowHTML).join('')}</tbody></table></div>`
+      : emptyState('No areas yet', 'Split life into areas — each gets its own page with tasks, dates, habits and notes.',
+        `<button class="btn sm primary" data-act="seed">Set up my 9 areas</button> <button class="btn sm" data-act="newarea">+ New area</button>`),
+      { flush: true, sub: areas.length ? 'open a row to see everything in that area' : '', actions: areas.length ? `<button class="btn sm ghost" data-act="newarea">+ Area</button>` : '' })}`;
+
+  const acts = {
+    newtask: () => taskDialog(null, 'life'),
+    daily: openDailyNote,
+    review: () => go('shared/review'),
+    habits: () => go('shared/habits'),
+    seed: seedAreas,
+    newarea: () => areaDialog(null),
+  };
+  on('[data-act]', 'click', (e, el) => { const fn = acts[el.dataset.act]; if (fn) fn(); }, view);
+  on('[data-goto]', 'click', (e, el) => { if (e.target.closest('a')) return; go(el.dataset.goto); }, view);
+  on('[data-tick]', 'click', (e, el) => { toggleTick(el.dataset.tick, el.dataset.date); render(); }, view);
+  on('[data-open-task]', 'click', (e, el) => { const t = taskById(el.dataset.openTask); if (t) taskDialog(t, el.dataset.face || t.face); }, view);
+}
+PAGES['life/home'] = renderLifeHome;
+
+function renderAreaPage(view, r) {
+  const a = areaById(r.param);
+  if (!a) {
+    const areas = areaItems();
+    topbar('Areas', { actions: `<button class="btn primary" id="newarea">+ New area</button>` });
+    view.innerHTML = areas.length ? panel('All areas', `<div class="list">${areas.map((x) => {
+      const st = areaState(x);
+      return `<div class="list-row click" data-goto="life/area/${attr(x.id)}"><span class="aico">${esc(x.ico)}</span>
+        <div class="grow"><div class="t">${esc(x.name)}</div><div class="m">${esc(st.nextOpen || x.goal || '')}</div></div>
+        <span class="pill ${st.status.cls}">${esc(st.status.label)}</span></div>`;
+    }).join('')}</div>`, { flush: true })
+      : emptyState('No areas yet', 'Start from the plan or add your own.', `<button class="btn sm primary" data-act="seed">Set up my 9 areas</button>`);
+    $('#newarea').addEventListener('click', () => areaDialog(null));
+    on('[data-goto]', 'click', (e, el) => go(el.dataset.goto), view);
+    on('[data-act=seed]', 'click', seedAreas, view);
+    return;
+  }
+  const st = areaState(a);
+  const iso = todayISO();
+  const week = st.open.filter((t) => !t.due || daysUntil(t.due) <= 7)
+    .sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999'));
+  const goals = areaGoals(a);
+  const finished = areaTasks(a).filter((t) => t.status === 'done').sort((x, y) => String(y.doneOn || '').localeCompare(String(x.doneOn || ''))).slice(0, 8);
+  const linkLabel = (AREA_LINKS.find(([v]) => v === a.link) || ['', ''])[1];
+
+  const lines = [{ kind: st.status.cls === 'ok' ? 'good' : st.status.cls, html: esc(st.status.label) }];
+  if (st.next) lines.push({ kind: daysUntil(st.next.due) <= 7 ? 'warn' : '', html: `next: ${esc(st.next.label)} <b>${esc(relDays(st.next.due))}</b>` });
+
+  topbar(' ');
+  $('#topbar').innerHTML = '';
+
+  const statusPill = (d) => {
+    const n = daysUntil(d.due);
+    if (n < 0) return '<span class="pill bad">Overdue</span>';
+    if (n <= 7) return '<span class="pill warn">Due soon</span>';
+    return d.task.status === 'doing' ? '<span class="pill accent">Doing</span>' : '<span class="pill">To do</span>';
+  };
+
+  view.innerHTML = `
+    ${hero(a.name, a.goal ? `Goal · ${a.goal}` : 'Area', lines,
+      `${actBtn('+ Task', 'newtask')}${a.link ? `<button class="btn sm" data-goto="${attr(a.link)}">Open ${esc(linkLabel)} →</button>` : ''}${actBtn('Edit area', 'edit')}`)}
+
+    <div class="stats">
+      ${statBox(st.total ? `${st.done} of ${st.total}` : '—', 'tasks done')}
+      ${statBox(st.next ? (daysUntil(st.next.due) < 0 ? `${-daysUntil(st.next.due)}d late` : `${daysUntil(st.next.due)}d`) : '—', 'to the next deadline',
+        st.next ? `<div class="delta flat">${esc(fmtDate(st.next.due, { day: 'numeric', month: 'short' }))}</div>` : '')}
+      ${statBox(st.open.length, 'open tasks')}
+      ${st.habits.length ? statBox(`${st.habitsDone}/${st.habits.length}`, 'habits today') : statBox(goals.length, 'open goals')}
+    </div>
+
+    <div class="grid g-side">
+      ${panel('Deadlines', st.dl.length ? `<div class="tblwrap"><table class="data">
+          <thead><tr><th class="n" style="width:16%">Date</th><th style="width:64%">Task</th><th style="width:20%">Status</th></tr></thead>
+          <tbody>${st.dl.map((d) => {
+            const ns = nextStep(d.task);
+            return `<tr class="click" data-open-task="${attr(d.id)}">
+              <td class="n"><span class="${dueClass(d.due)}">${esc(fmtDate(d.due, { day: 'numeric', month: 'short' }))}</span></td>
+              <td>${esc(d.label)}${repeatOf(d.task) ? ' <span class="mini">↻</span>' : ''}
+                ${ns && d.kind === 'task' ? `<div class="mini">next: ${esc(ns.text)}</div>` : d.task.notes ? `<div class="mini">${esc(d.task.notes.split('\n')[0])}</div>` : ''}</td>
+              <td>${statusPill(d)}</td></tr>`;
+          }).join('')}</tbody></table></div>`
+        : emptyState('No dated tasks', 'Give a task a deadline and it lands here, soonest first.', actBtn('Add a task', 'newtask')), { flush: true })}
+
+      <div style="display:grid;gap:14px;align-content:start">
+        ${panel('This week', week.length ? `<div class="list">${week.map((t) => `<div class="list-row">
+            <input type="checkbox" class="tickbox" data-done="${attr(t.id)}" aria-label="Mark “${attr(t.title)}” done">
+            <div class="grow click" data-open-task="${attr(t.id)}"><div class="t">${esc(t.title)}</div>
+              <div class="m">${t.due ? esc(fmtDay(t.due)) : 'no date'}${repeatOf(t) ? ' · ↻ ' + esc(repeatLabel(t)) : ''}</div></div></div>`).join('')}</div>`
+          : `<p class="mini" style="padding:10px 0">Nothing due in the next seven days.</p>`, { flush: true })}
+        ${st.habits.length ? panel('Habits', `<div class="hlist">${st.habits.map((h) => habitTickRow(h, iso)).join('')}</div>`, { flush: true }) : ''}
+      </div>
+    </div>
+
+    <div class="grid g-side">
+      ${panel('Notes', `<textarea class="areanotes" id="areanotes" rows="7" placeholder="Decisions, links, things to remember about this area">${esc(a.notes || '')}</textarea>
+        <div class="mini" id="notesaved" style="margin-top:6px">Saved automatically.</div>`)}
+      <div style="display:grid;gap:14px;align-content:start">
+        ${goals.length ? panel('Goals', `<div class="list">${goals.map((g) => { const gp = goalProgress(g); return `<div class="list-row click" data-goto="shared/goals">
+            <div class="grow"><div class="t">${esc(g.title)}</div><div class="bar" style="margin-top:6px"><i style="width:${gp.pct}%"></i></div></div>
+            <span class="pill num">${gp.pct}%</span></div>`; }).join('')}</div>`, { flush: true }) : ''}
+        ${finished.length ? panel(`Done · ${st.done}`, `<div class="list">${finished.map((t) => `<div class="list-row click" data-open-task="${attr(t.id)}">
+            <div class="grow"><div class="t done-text">${esc(t.title)}</div>${t.doneOn ? `<div class="m">${esc(fmtDate(t.doneOn, { day: 'numeric', month: 'short' }))}</div>` : ''}</div></div>`).join('')}</div>`, { flush: true }) : ''}
+      </div>
+    </div>`;
+
+  const acts = { newtask: () => taskDialog(null, 'life', '', '', a.id), edit: () => areaDialog(a) };
+  on('[data-act]', 'click', (e, el) => { const fn = acts[el.dataset.act]; if (fn) fn(); }, view);
+  on('[data-goto]', 'click', (e, el) => go(el.dataset.goto), view);
+  on('[data-tick]', 'click', (e, el) => { toggleTick(el.dataset.tick, el.dataset.date); render(); }, view);
+  on('[data-open-task]', 'click', (e, el) => { const t = taskById(el.dataset.openTask); if (t) taskDialog(t, t.face); }, view);
+  on('[data-done]', 'change', (e, el) => { const t = taskById(el.dataset.done); if (t) completeTask(t); }, view);
+  const ta = $('#areanotes', view);
+  let timer = null;
+  ta.addEventListener('input', () => {
+    a.notes = ta.value;
+    $('#notesaved', view).textContent = 'Saving…';
+    clearTimeout(timer);
+    timer = setTimeout(() => { saveCollection('areas'); $('#notesaved', view).textContent = 'Saved.'; }, 600);
+  });
+}
+PAGES['life/area'] = renderAreaPage;
+
 /* ========================================================= command palette */
 /* ⌘K / Ctrl+K. Everything on the desk reachable in two keystrokes. */
 
@@ -8135,7 +8529,8 @@ function paletteItems() {
   const add = (kind, label, sub, run, weight = 0) => items.push({ kind, label, sub, run, weight });
 
   // actions first — they are what you reach for mid-thought
-  add('action', 'New task · work', 'Kanban card on the work face', () => taskDialog(null, 'work'), 5);
+  add('action', 'New task · personal', 'A task in one of your areas', () => taskDialog(null, 'life'), 5);
+  areaItems().forEach((a) => add('area', a.name, 'area', () => go(`life/area/${a.id}`), 3));
   add('action', 'New task · university', 'Kanban card on the CAU face', () => taskDialog(null, 'uni'), 5);
   add('action', 'New application', 'A university or a scholarship', () => appDialog(null), 5);
   add('action', 'Quick note', 'One textarea, files into the vault', quickNoteDialog, 5);

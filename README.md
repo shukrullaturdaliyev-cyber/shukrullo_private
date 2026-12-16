@@ -6,6 +6,11 @@ A private, single-user operations dashboard with two faces and a set of shared m
   or by month, a meeting log, a project board, a day-by-day QA observation plan, a department page (CSS rates, exam
   results, class observations, the group register), a monthly and weekly report for top management, tasks, CSV
   report engines.
+* **Personal** — a *Today* home (today's plan, habit ticks, countdowns to the next deadlines, a table of every
+  area) and one page per **area of life** (study abroad, CAU, money, sleep, startup…): its goal, deadlines,
+  this week's tasks, habits, linked goals, notes and a link to the page that holds its data. Tasks get an
+  `area`, habits and goals can point at one, and areas live in the `areas` KV key. The empty home offers to
+  set up the nine starter areas with their first tasks and habits.
 * **CAU** (Central Asian University) — overview, timetable, courses with their own folders of files, tasks, lecture notes (*Konspekty*).
 * **Everywhere** — a Today page across both faces, a native calendar with two-way Google sync, habits, goals, a
   weekly review page, an Obsidian-style note vault, a health log, finances, settings.
@@ -119,8 +124,8 @@ temporarily if you want to seed the live desk, then delete it.
 
 ### Storage
 
-Ten KV keys hold the collections: `settings`, `notes` (the index only), `teachers`, `tasks`, `uni`,
-`finances`, `datasets`, `habits`, `goals`, `health`. Each note **body** lives in its own key `n_<id>` (`{"t": "…"}`) so a large vault
+KV keys hold the collections: `settings`, `notes` (the index only), `teachers`, `tasks`, `uni`,
+`finances`, `datasets`, `habits`, `goals`, `health`, `areas` (plus the work ones). Each note **body** lives in its own key `n_<id>` (`{"t": "…"}`) so a large vault
 never runs into a value-size limit; bodies load lazily, are cached in memory and saved debounced.
 
 Every save writes `localStorage` immediately and schedules a `PUT`. If the `PUT` fails the sync pill
