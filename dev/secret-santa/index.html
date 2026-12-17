@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Classroom Secret Santa</title>
-<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, let everyone write a short wish list, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students can take turns on one device, each name locking once opened, or get a private code and open their own match and their person's wish on their own phone from the shared link. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
+<meta name="claude:search" content="A Secret Santa organizer for one class or several. Keep a separate group for each class, each with its own roster, wish lists, gift budget, exchange date and draw, and switch between them. Names are drawn so nobody gets themselves. Students can take turns on one device, each name locking once opened, or get a private code and open their own match on their own phone from the shared link. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -154,6 +154,13 @@ details.opts[open] summary{margin-bottom:10px}
 .sv-head p{color:var(--muted);margin:8px 0 0;font-size:15px}
 .sv-card{text-align:center}
 .sv-card .giftee{margin-top:14px}
+.groupbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;list-style:none;margin:0;padding:0;flex:1 1 260px}
+.pill{display:inline-flex;align-items:center;gap:8px;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;background:var(--surface);border:1.5px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--muted);transition:border-color .15s,color .15s}
+.pill:hover{border-color:var(--ink);color:var(--ink)}
+.pill.on{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+.pill .pcount{font-size:12.5px;font-weight:700;color:var(--muted);background:var(--surface-2);border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.pill.on .pcount{background:var(--surface)}
 .wish{margin:14px auto 0;max-width:34ch;background:var(--surface-2);border-radius:12px;padding:12px 14px;text-align:left}
 .wish .k{font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--muted)}
 .wish .t{margin-top:4px;font-size:15.5px;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
@@ -179,10 +186,17 @@ footer button{font-size:13.5px}
     <p id="svIntro">Find your name, then type the code your teacher gave you.</p>
   </div>
 
+  <div class="card" id="svGroupPick" hidden>
+    <h2>Which group are you in?</h2>
+    <p class="lede">Tap your class.</p>
+    <div class="name-grid" id="svGroupGrid"></div>
+  </div>
+
   <div class="card" id="svPick">
     <h2>Who are you?</h2>
-    <p class="lede">Tap your own name.</p>
+    <p class="lede" id="svPickLede">Tap your own name.</p>
     <div class="name-grid" id="svGrid"></div>
+    <div class="row" style="margin-top:14px"><button class="btn btn-quiet" id="svOtherGroup" type="button" hidden>Wrong group</button></div>
   </div>
 
   <div class="card sv-card" id="svCode" hidden>
@@ -228,6 +242,13 @@ footer button{font-size:13.5px}
       <p>Add your students and draw the names. Then pass this device around the room, or give everyone a code and let them open their own name on their phone.</p>
     </div>
   </header>
+
+  <div class="groupbar">
+    <ul class="pills" id="groupPills"></ul>
+    <button class="btn btn-quiet" id="newGroup" type="button">+ New group</button>
+    <button class="btn btn-quiet" id="renameGroup" type="button">Rename</button>
+    <button class="btn btn-quiet" id="deleteGroup" type="button" hidden>Delete</button>
+  </div>
 
   <nav class="steps" role="tablist" aria-label="Steps">
     <button class="step" id="tab1" role="tab" aria-selected="true" aria-controls="panel1" data-step="1">
@@ -396,7 +417,7 @@ footer button{font-size:13.5px}
         <p class="hint" id="copyMsg" hidden></p>
         <ul class="pair-list" id="pairList" hidden></ul>
         <div class="divider"></div>
-        <button class="btn btn-quiet" id="startOver" type="button">Start over and clear everything</button>
+        <button class="btn btn-quiet" id="startOver" type="button">Clear this group and start over</button>
       </details>
     </div>
     <button class="btn" id="backDraw" type="button">Back to the draw</button>
@@ -423,12 +444,13 @@ footer button{font-size:13.5px}
   var PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
   var KEY = "classroom-secret-santa-v1";
+  var KEY2 = "classroom-secret-santa-groups-v1";
   var ME_KEY = "classroom-secret-santa-me-v1";
   var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-  var state = { names:[], rules:[], pairs:null, revealed:[], wishes:{}, budget:"", date:"", step:1,
-                drawId:"", codes:null, phoneDrawId:"", shareLink:"" };
-  var bundle = { v:1, budget:"", date:"", items:[] };
+  var store = { v:2, active:"", shareLink:"", groups:[] };
+  var state = null;            /* a reference to the active group inside store */
+  var bundle = { v:2, groups:[] };
   var SEED = (function(){
     try{
       var d = JSON.parse(document.getElementById("classlist").textContent || "[]");
@@ -436,42 +458,89 @@ footer button{font-size:13.5px}
     }catch(e){ return []; }
   })();
   var svName = "";
+  var svGroup = null;
 
   /* ---------- storage ---------- */
-  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
-  function load(){
-    try{ var raw = localStorage.getItem(KEY); if(!raw) return null;
-         var d = JSON.parse(raw); return d && typeof d === "object" ? d : null; }
-    catch(e){ return null; }
+  function newId(){ return "g" + Date.now().toString(36) + Math.floor(Math.random()*46656).toString(36); }
+  function blankGroup(name){
+    return { id:newId(), name:name, names:[], rules:[], wishes:{}, pairs:null, revealed:[],
+             budget:"", date:"", step:1, drawId:"", codes:null, phoneDrawId:"" };
   }
-  function adopt(d){
+  function normGroup(d, fallbackName){
     if(!d || typeof d !== "object") d = {};
-    state.names    = Array.isArray(d.names) ? d.names.filter(function(n){return typeof n==="string";}) : [];
-    state.rules    = Array.isArray(d.rules) ? d.rules.filter(function(r){return Array.isArray(r)&&r.length===2;}) : [];
-    state.pairs    = Array.isArray(d.pairs) ? d.pairs.filter(function(p){return p&&typeof p.g==="string"&&typeof p.r==="string";}) : null;
-    if(state.pairs && !state.pairs.length) state.pairs = null;
-    state.revealed = Array.isArray(d.revealed) ? d.revealed.filter(function(n){return typeof n==="string";}) : [];
-    state.budget   = typeof d.budget === "string" ? d.budget : "";
-    state.date     = typeof d.date === "string" ? d.date : "";
-    state.wishes   = (d.wishes && typeof d.wishes === "object" && !Array.isArray(d.wishes)) ? d.wishes : {};
-    state.step     = (d.step >= 2 && d.step <= 4) ? d.step : 1;
-    state.drawId   = typeof d.drawId === "string" ? d.drawId : "";
-    state.codes    = (d.codes && typeof d.codes === "object" && !Array.isArray(d.codes)) ? d.codes : null;
-    state.phoneDrawId = typeof d.phoneDrawId === "string" ? d.phoneDrawId : "";
-    state.shareLink   = typeof d.shareLink === "string" ? d.shareLink : "";
+    var g = blankGroup(typeof d.name === "string" && d.name.trim() ? d.name.trim().slice(0,40) : fallbackName);
+    if(typeof d.id === "string" && d.id) g.id = d.id;
+    g.names    = Array.isArray(d.names) ? d.names.filter(function(n){return typeof n==="string";}) : [];
+    g.rules    = Array.isArray(d.rules) ? d.rules.filter(function(r){return Array.isArray(r)&&r.length===2;}) : [];
+    g.pairs    = Array.isArray(d.pairs) ? d.pairs.filter(function(x){return x&&typeof x.g==="string"&&typeof x.r==="string";}) : null;
+    if(g.pairs && !g.pairs.length) g.pairs = null;
+    g.revealed = Array.isArray(d.revealed) ? d.revealed.filter(function(n){return typeof n==="string";}) : [];
+    g.wishes   = (d.wishes && typeof d.wishes === "object" && !Array.isArray(d.wishes)) ? d.wishes : {};
+    g.budget   = typeof d.budget === "string" ? d.budget : "";
+    g.date     = typeof d.date === "string" ? d.date : "";
+    g.step     = (d.step >= 2 && d.step <= 4) ? d.step : 1;
+    g.drawId   = typeof d.drawId === "string" ? d.drawId : "";
+    g.codes    = (d.codes && typeof d.codes === "object" && !Array.isArray(d.codes)) ? d.codes : null;
+    g.phoneDrawId = typeof d.phoneDrawId === "string" ? d.phoneDrawId : "";
+    return g;
+  }
+  function save(){ try{ localStorage.setItem(KEY2, JSON.stringify(store)); }catch(e){} }
+  function loadStore(){
+    try{
+      var raw = localStorage.getItem(KEY2);
+      if(raw){
+        var d = JSON.parse(raw);
+        if(d && Array.isArray(d.groups) && d.groups.length){
+          var st = { v:2, active:"", shareLink: typeof d.shareLink === "string" ? d.shareLink : "",
+                     groups: d.groups.map(function(g,i){ return normGroup(g, "Group " + (i+1)); }) };
+          st.active = st.groups.some(function(g){ return g.id === d.active; }) ? d.active : st.groups[0].id;
+          return st;
+        }
+        return null;
+      }
+      var old = localStorage.getItem(KEY);   /* one roster from an earlier version */
+      if(old){
+        var o = JSON.parse(old);
+        if(o && typeof o === "object"){
+          var g1 = normGroup(o, "My class");
+          return { v:2, active:g1.id, shareLink: typeof o.shareLink === "string" ? o.shareLink : "", groups:[g1] };
+        }
+      }
+    }catch(e){}
+    return null;
+  }
+  function activeGroup(){
+    for(var i=0;i<store.groups.length;i++){ if(store.groups[i].id === store.active) return store.groups[i]; }
+    store.active = store.groups[0].id;
+    return store.groups[0];
   }
   function readBundle(){
-    try{
-      var tag = document.getElementById("bundle");
-      var d = JSON.parse(tag.textContent || "{}");
-      if(!d || !Array.isArray(d.items)) return { v:1, budget:"", date:"", items:[] };
-      d.items = d.items.filter(function(it){
-        return it && typeof it.n === "string" && typeof it.s === "string" && typeof it.i === "string" && typeof it.c === "string";
+    var empty = { v:2, groups:[] };
+    function cleanItems(arr){
+      return (Array.isArray(arr) ? arr : []).filter(function(it){
+        return it && typeof it.n === "string" && typeof it.s === "string" &&
+               typeof it.i === "string" && typeof it.c === "string";
       });
-      if(typeof d.budget !== "string") d.budget = "";
-      if(typeof d.date !== "string") d.date = "";
-      return d;
-    }catch(e){ return { v:1, budget:"", date:"", items:[] }; }
+    }
+    try{
+      var d = JSON.parse(document.getElementById("bundle").textContent || "{}");
+      if(!d || typeof d !== "object") return empty;
+      var groups = Array.isArray(d.groups) ? d.groups : (Array.isArray(d.items) ? [d] : []);
+      var out = [];
+      groups.forEach(function(g, i){
+        var items = cleanItems(g && g.items);
+        if(!items.length) return;
+        out.push({ id: typeof g.id === "string" ? g.id : "b" + i,
+                   name: typeof g.name === "string" && g.name ? g.name : "Group " + (i+1),
+                   budget: typeof g.budget === "string" ? g.budget : "",
+                   date: typeof g.date === "string" ? g.date : "",
+                   items: items });
+      });
+      return { v:2, groups: out };
+    }catch(e){ return empty; }
+  }
+  function bundleCount(){
+    return bundle.groups.reduce(function(n,g){ return n + g.items.length; }, 0);
   }
 
   /* ---------- helpers ---------- */
@@ -696,9 +765,15 @@ footer button{font-size:13.5px}
     $("phoneCard").hidden = !state.pairs;
     $("phoneOff").hidden = live;
     $("phoneLive").hidden = !live;
-    if(!live) return;
+    if(!live){
+      $("phoneOn").disabled = false;
+      $("phoneOn").textContent = "Create codes and put them on the link";
+      return;
+    }
     $("phoneStale").hidden = (state.phoneDrawId === state.drawId);
-    $("shareLink").value = state.shareLink;
+    $("phoneStatus").textContent = "Phone mode is live for " + state.name +
+      ". Students pick their group, then their name.";
+    $("shareLink").value = store.shareLink;
     var ul = $("codeList"); ul.textContent = "";
     state.names.forEach(function(name){
       var code = state.codes[name];
@@ -710,7 +785,58 @@ footer button{font-size:13.5px}
     });
   }
 
+  function renderGroups(){
+    var ul = $("groupPills"); ul.textContent = "";
+    store.groups.forEach(function(g){
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill" + (g.id === store.active ? " on" : "");
+      b.setAttribute("aria-current", g.id === store.active ? "true" : "false");
+      b.appendChild(el("span","pname", g.name));
+      b.appendChild(el("span","pcount", g.names.length ? String(g.names.length) : "\u2013"));
+      b.addEventListener("click", function(){ switchTo(g.id); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+    $("deleteGroup").hidden = store.groups.length < 2;
+  }
+
+  function switchTo(id){
+    store.active = id; state = activeGroup();
+    ["phoneErr","phoneCopyMsg","copyMsg","drawMsg","ruleMsg"].forEach(function(x){ $(x).hidden = true; });
+    $("pairList").hidden = true;
+    $("showPairs").textContent = "Show every pairing";
+    save(); render();
+    window.scrollTo({ top:0, behavior:"smooth" });
+  }
+
+  function askText(title, note, initial, placeholder, okLabel, onOk){
+    showSheet(function(s){
+      s.appendChild(el("div","eyebrow","Groups"));
+      var h = el("h3", null, title); h.id = "sheetTitle"; s.appendChild(h);
+      if(note) s.appendChild(el("p", null, note));
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.maxLength = 40; inp.value = initial || "";
+      inp.placeholder = placeholder || "";
+      inp.style.marginTop = "14px"; inp.style.textAlign = "center";
+      s.appendChild(inp);
+      var a = el("div","actions");
+      var cancel = el("button","btn","Cancel"); cancel.type = "button";
+      cancel.addEventListener("click", closeSheet);
+      var ok = el("button","btn btn-primary", okLabel || "Save"); ok.type = "button";
+      ok.addEventListener("click", function(){
+        var v = tidy(inp.value);
+        if(!v) return;
+        closeSheet(); onOk(v.slice(0,40));
+      });
+      inp.addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); ok.click(); } });
+      a.appendChild(cancel); a.appendChild(ok); s.appendChild(a);
+      setTimeout(function(){ inp.focus(); inp.select(); }, 0);
+    });
+  }
+
   function render(){
+    renderGroups();
     renderRoster(); renderRuleControls(); renderWishes(); renderDraw(); renderReveal(); renderPhone();
     [1,2,3,4].forEach(function(i){
       var on = state.step === i;
@@ -939,21 +1065,24 @@ footer button{font-size:13.5px}
       });
     });
 
+    var target = state;
     Promise.all(jobs).then(function(items){
-      var next = { v:1, budget:state.budget, date:state.date, items:items };
+      var entry = { id:target.id, name:target.name, budget:target.budget, date:target.date, items:items };
+      var groups = bundle.groups.filter(function(g){ return g.id !== target.id; }).concat([entry]);
+      var next = { v:2, groups:groups };
       var html = buildDoc(next);
       if(!html) throw new Error("template");
       return Promise.resolve(window.claude && window.claude.use ? window.claude.use("artifact") : null)
         .then(function(art){
           if(!art || !art.publish) throw new Error("no-artifact");
-          state.codes = codes; state.phoneDrawId = state.drawId; save();
-          return art.publish(html);
+          target.codes = codes; target.phoneDrawId = target.drawId; save();
+          return art.publish(html).then(function(){ bundle = next; });
         });
     }).then(function(){
       render();
     }).catch(function(e){
       var m = String(e && e.message || e);
-      state.codes = null; state.phoneDrawId = ""; save();
+      target.codes = null; target.phoneDrawId = ""; save();
       if(m.indexOf("no-artifact") !== -1){
         err.textContent = "Phone mode needs this page open on its own Claude page, signed in as its owner. Open the artifact from Claude and try again.";
       }else if(m.indexOf("template") !== -1){
@@ -969,13 +1098,18 @@ footer button{font-size:13.5px}
     });
   }
 
-  function turnPhoneOff(){
-    var html = buildDoc({ v:1, budget:"", date:"", items:[] });
-    Promise.resolve(window.claude && window.claude.use ? window.claude.use("artifact") : null)
+  function turnPhoneOff(groupId){
+    var gid = groupId || (state && state.id);
+    var next = { v:2, groups: bundle.groups.filter(function(g){ return g.id !== gid; }) };
+    var html = buildDoc(next);
+    for(var i=0;i<store.groups.length;i++){
+      if(store.groups[i].id === gid){ store.groups[i].codes = null; store.groups[i].phoneDrawId = ""; }
+    }
+    save(); render();
+    return Promise.resolve(window.claude && window.claude.use ? window.claude.use("artifact") : null)
       .then(function(art){
-        state.codes = null; state.phoneDrawId = ""; save(); render();
-        if(art && art.publish && html) return art.publish(html);
-      }).catch(function(){ render(); });
+        if(art && art.publish && html) return art.publish(html).then(function(){ bundle = next; });
+      }).catch(function(){});
   }
 
   function copyText(text, target){
@@ -991,7 +1125,7 @@ footer button{font-size:13.5px}
 
   /* ---------- student view ---------- */
   function rememberMe(name, code){
-    try{ localStorage.setItem(ME_KEY, JSON.stringify({ n:name, c:code })); }catch(e){}
+    try{ localStorage.setItem(ME_KEY, JSON.stringify({ g:(svGroup?svGroup.id:""), n:name, c:code })); }catch(e){}
   }
   function recallMe(){
     try{
@@ -1000,14 +1134,32 @@ footer button{font-size:13.5px}
     }catch(e){ return null; }
   }
   function svShow(which){
+    $("svGroupPick").hidden = which !== "groups";
     $("svPick").hidden = which !== "pick";
     $("svCode").hidden = which !== "code";
     $("svResult").hidden = which !== "result";
     $("svIntro").hidden = which === "result";
   }
+  function svRenderGroups(){
+    var grid = $("svGroupGrid"); grid.textContent = "";
+    bundle.groups.forEach(function(g){
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "name-btn";
+      var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = g.name;
+      btn.appendChild(nm);
+      btn.addEventListener("click", function(){
+        svGroup = g; svRenderGrid(); svShow("pick");
+      });
+      grid.appendChild(btn);
+    });
+  }
   function svRenderGrid(){
     var grid = $("svGrid"); grid.textContent = "";
-    var sorted = bundle.items.slice().sort(function(a,b){ return a.n.localeCompare(b.n); });
+    if(!svGroup) return;
+    $("svPickLede").textContent = bundle.groups.length > 1
+      ? svGroup.name + " \u2014 tap your own name."
+      : "Tap your own name.";
+    var sorted = svGroup.items.slice().sort(function(a,b){ return a.n.localeCompare(b.n); });
     sorted.forEach(function(it){
       var btn = document.createElement("button");
       btn.type = "button"; btn.className = "name-btn";
@@ -1032,8 +1184,8 @@ footer button{font-size:13.5px}
     if(code.length < 4){
       err.textContent = "Type the whole code your teacher gave you."; err.hidden = false; return;
     }
-    var rec = null;
-    for(var i=0;i<bundle.items.length;i++){ if(bundle.items[i].n === svName){ rec = bundle.items[i]; break; } }
+    var rec = null, pool = svGroup ? svGroup.items : [];
+    for(var i=0;i<pool.length;i++){ if(pool[i].n === svName){ rec = pool[i]; break; } }
     if(!rec){ err.textContent = "That name is no longer in the draw."; err.hidden = false; return; }
     if(!subtle()){ err.textContent = "This browser cannot open the code. Try another browser."; err.hidden = false; return; }
 
@@ -1049,7 +1201,7 @@ footer button{font-size:13.5px}
       $("svResultEyebrow").textContent = svName + ", you are the Secret Santa for";
       $("svGiftee").textContent = target;
       var meta = $("svMeta"); meta.textContent = "";
-      var m = metaRow(bundle.budget, bundle.date);
+      var m = metaRow(svGroup ? svGroup.budget : "", svGroup ? svGroup.date : "");
       if(m){ while(m.firstChild) meta.appendChild(m.firstChild); }
       var wrap = $("svWish"); wrap.textContent = "";
       var w = wishBlock(wish);
@@ -1079,6 +1231,38 @@ footer button{font-size:13.5px}
       $("pasteBox").value.split(/[\n,;\t]+/).forEach(function(p){ if(addName(p)) added++; });
       if(added){ clearDraw(); save(); render(); }
       $("pasteBox").value = ""; $("pasteWrap").open = false;
+    });
+    $("newGroup").addEventListener("click", function(){
+      askText("Name this group", "You can switch between groups whenever you like.", "",
+              "e.g. Monday 10A", "Create", function(v){
+        var g = blankGroup(v);
+        store.groups.push(g); store.active = g.id; state = g; save(); render();
+      });
+    });
+    $("renameGroup").addEventListener("click", function(){
+      askText("Rename this group", "", state.name, "e.g. Monday 10A", "Save", function(v){
+        state.name = v; save(); render();
+      });
+    });
+    $("deleteGroup").addEventListener("click", function(){
+      if(store.groups.length < 2) return;
+      var gone = state;
+      showSheet(function(sh){
+        sh.appendChild(el("div","eyebrow","Groups"));
+        var h = el("h3", null, "Delete " + gone.name + "?"); h.id = "sheetTitle"; sh.appendChild(h);
+        sh.appendChild(el("p", null, "Its names, wishes, draw and codes go with it. Your other groups are untouched."));
+        var a = el("div","actions");
+        var no = el("button","btn","Keep it"); no.type = "button"; no.addEventListener("click", closeSheet);
+        var yes = el("button","btn btn-primary","Delete"); yes.type = "button";
+        yes.addEventListener("click", function(){
+          var hadCodes = !!gone.codes;
+          store.groups = store.groups.filter(function(g){ return g.id !== gone.id; });
+          store.active = store.groups[0].id; state = activeGroup();
+          save(); closeSheet(); render();
+          if(hadCodes) turnPhoneOff(gone.id);
+        });
+        a.appendChild(no); a.appendChild(yes); sh.appendChild(a);
+      });
     });
     $("seedBtn").addEventListener("click", function(){
       var added = 0;
@@ -1126,17 +1310,17 @@ footer button{font-size:13.5px}
 
     $("phoneOn").addEventListener("click", turnPhoneOn);
     $("phoneOffBtn").addEventListener("click", turnPhoneOff);
-    $("shareLink").addEventListener("input", function(){ state.shareLink = $("shareLink").value.trim(); save(); });
+    $("shareLink").addEventListener("input", function(){ store.shareLink = $("shareLink").value.trim(); save(); });
     $("copyCodes").addEventListener("click", function(){
       if(!state.codes) return;
       var lines = state.names.filter(function(n){ return state.codes[n]; })
         .map(function(n){ return n + " \u2014 " + prettyCode(state.codes[n]); });
-      if(state.shareLink) lines.unshift("Secret Santa: " + state.shareLink, "");
+      if(store.shareLink) lines.unshift("Secret Santa: " + store.shareLink, "");
       copyText(lines.join("\n"), $("phoneCopyMsg"));
     });
     $("copyMsgs").addEventListener("click", function(){
       if(!state.codes) return;
-      var link = state.shareLink || "[paste the link above]";
+      var link = store.shareLink || "[paste the link above]";
       var lines = state.names.filter(function(n){ return state.codes[n]; }).map(function(n){
         return "To " + n + ": Open " + link + ", tap your name, and type your Secret Santa code " +
                prettyCode(state.codes[n]) + ". Keep it to yourself!";
@@ -1159,18 +1343,19 @@ footer button{font-size:13.5px}
     $("startOver").addEventListener("click", function(){
       showSheet(function(s){
         s.appendChild(el("div","eyebrow","Start over"));
-        var h = el("h3", null, "Clear the names and the draw?"); h.id = "sheetTitle"; s.appendChild(h);
-        s.appendChild(el("p", null, "Everything on this page goes back to empty, codes included. This cannot be undone."));
+        var h = el("h3", null, "Clear " + state.name + "?"); h.id = "sheetTitle"; s.appendChild(h);
+        s.appendChild(el("p", null, "Its names, wishes, draw and codes go back to empty. Your other groups are untouched. This cannot be undone."));
         var a = el("div","actions");
         var no = el("button","btn","Keep it"); no.type = "button"; no.addEventListener("click", closeSheet);
         var yes = el("button","btn btn-primary","Clear everything"); yes.type = "button";
         yes.addEventListener("click", function(){
           var hadCodes = !!state.codes;
+          var gid = state.id;
           state.names = []; state.rules = []; state.pairs = null; state.revealed = [];
           state.wishes = {}; state.budget = ""; state.date = ""; state.step = 1; state.drawId = "";
           state.codes = null; state.phoneDrawId = "";
           save(); closeSheet(); render();
-          if(hadCodes) turnPhoneOff();
+          if(hadCodes) turnPhoneOff(gid);
         });
         a.appendChild(no); a.appendChild(yes); s.appendChild(a);
       });
@@ -1185,6 +1370,7 @@ footer button{font-size:13.5px}
     $("svHide").addEventListener("click", function(){ $("svGiftee").textContent = ""; $("svWish").textContent = ""; svShow("pick"); });
     $("svOpen").addEventListener("click", svOpen);
     $("svInput").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); svOpen(); } });
+    $("svOtherGroup").addEventListener("click", function(){ svGroup = null; svShow("groups"); });
     $("svTeacher").addEventListener("click", function(){
       $("studentView").hidden = true; $("teacherView").hidden = false;
     });
@@ -1192,32 +1378,43 @@ footer button{font-size:13.5px}
 
   function start(snap){
     bundle = readBundle();
-    var stored = (snap && snap.state) ? snap.state : load();
+    var stored = (snap && snap.store) ? snap.store : loadStore();
     var hadStored = !!stored;
-    adopt(stored);
-    var studentMode = bundle.items.length > 0 && !hadStored;
+    if(stored) store = stored;
+    if(!store.groups.length){
+      var first = blankGroup("My class");
+      store.groups.push(first); store.active = first.id;
+    }
+    state = activeGroup();
+
+    var studentMode = bundleCount() > 0 && !hadStored;
     if(!studentMode && !hadStored && SEED.length){
       SEED.forEach(addName);
-      save();
     }
+    if(!studentMode) save();   /* also writes through a migration from the one-roster version */
     wireTeacher(); wireStudent(); render();
 
     $("studentView").hidden = !studentMode;
     $("teacherView").hidden = studentMode;
     if(studentMode){
-      svRenderGrid();
       var me = recallMe();
-      var known = me && bundle.items.some(function(it){ return it.n === me.n; });
-      $("svIntro").textContent = known
+      $("svOtherGroup").hidden = bundle.groups.length < 2;
+      if(bundle.groups.length === 1){
+        svGroup = bundle.groups[0]; svRenderGrid(); svShow("pick");
+      }else{
+        svRenderGroups(); svShow("groups");
+      }
+      $("svIntro").textContent = me
         ? "Tap your name and type your code to see your person again."
-        : "Find your name, then type the code your teacher gave you.";
-      svShow("pick");
+        : (bundle.groups.length > 1
+            ? "Pick your group, find your name, then type the code your teacher gave you."
+            : "Find your name, then type the code your teacher gave you.");
     }
   }
 
   try{
     if(window.claude && window.claude.hot && window.claude.hot.snapshot){
-      window.claude.hot.snapshot(function(){ return { state: state }; });
+      window.claude.hot.snapshot(function(){ return { store: store }; });
     }
   }catch(e){}
   if(window.claude && window.claude.hot && window.claude.hot.ready){
