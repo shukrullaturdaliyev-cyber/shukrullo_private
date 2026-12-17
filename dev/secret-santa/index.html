@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classroom Secret Santa</title>
+<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students take turns tapping their own name on the teacher's device to privately see who they are buying a gift for, and each name locks once it has been opened. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one centred column, three numbered steps, one panel on screen at a time. */
+:root{
+  --paper:#f8f6f1;
+  --surface:#ffffff;
+  --surface-2:#f1efe8;
+  --ink:#16302a;
+  --muted:#5f756d;
+  --line:#dfdcd2;
+  --accent:#b02a33;
+  --accent-soft:#f7e6e4;
+  --gold:#a8792c;
+  --good:#1f6b4f;
+  --shadow:0 1px 2px rgba(22,48,42,.06),0 8px 24px rgba(22,48,42,.07);
+  --display:"Fraunces",Georgia,"Times New Roman",serif;
+  --body:"Nunito Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0d1a17;
+    --surface:#15241f;
+    --surface-2:#1b2f29;
+    --ink:#e9f1ed;
+    --muted:#93aaa1;
+    --line:#26403a;
+    --accent:#e8757b;
+    --accent-soft:#39211f;
+    --gold:#d7ad63;
+    --good:#58c398;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0d1a17;
+  --surface:#15241f;
+  --surface-2:#1b2f29;
+  --ink:#e9f1ed;
+  --muted:#93aaa1;
+  --line:#26403a;
+  --accent:#e8757b;
+  --accent-soft:#39211f;
+  --gold:#d7ad63;
+  --good:#58c398;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--body);
+  font-size:16px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 72px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+
+/* ---------- header ---------- */
+.masthead{display:flex;align-items:flex-start;gap:14px;margin-bottom:22px}
+.mark{flex:0 0 auto;width:42px;height:42px;margin-top:4px}
+.masthead h1{font-size:clamp(26px,5vw,36px);font-weight:700;line-height:1.1}
+.masthead p{margin:6px 0 0;color:var(--muted);font-size:15px;max-width:52ch}
+
+/* ---------- stepper ---------- */
+.steps{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+.step{
+  flex:1 1 190px;display:flex;align-items:center;gap:10px;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font:inherit;color:var(--muted);cursor:pointer;text-align:left;
+  transition:border-color .15s,color .15s,background .15s;
+}
+.step:hover:not([disabled]){border-color:var(--ink)}
+.step[disabled]{cursor:not-allowed;opacity:.5}
+.step[aria-selected="true"]{border-color:var(--ink);color:var(--ink);background:var(--surface)}
+.step .num{
+  flex:0 0 auto;width:24px;height:24px;border-radius:50%;
+  display:grid;place-items:center;font-size:13px;font-weight:700;
+  background:var(--surface-2);color:var(--muted);
+}
+.step[aria-selected="true"] .num{background:var(--accent);color:#fff}
+.step .lab{font-weight:600;font-size:14.5px}
+.step .sub{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+
+/* ---------- cards ---------- */
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:20px;box-shadow:var(--shadow);margin-bottom:16px;
+}
+.card h2{font-size:20px;font-weight:600;margin-bottom:4px}
+.card .lede{color:var(--muted);font-size:14.5px;margin:0 0 16px}
+.panel[hidden]{display:none}
+
+/* ---------- controls ---------- */
+label{display:block;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+input[type=text],input[type=date],textarea,select{
+  width:100%;font:inherit;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+}
+textarea{min-height:110px;resize:vertical;line-height:1.5}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,.name-btn:focus-visible{
+  outline:3px solid var(--accent);outline-offset:2px;
+}
+.btn{
+  font:inherit;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  transition:transform .08s,background .15s,border-color .15s;
+}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary[disabled]{background:var(--accent);opacity:.4}
+.btn-big{padding:14px 22px;font-size:17px;width:100%}
+.btn-quiet{border-color:transparent;background:transparent;color:var(--muted);font-weight:600;padding:6px 8px}
+.btn-quiet:hover{color:var(--ink);text-decoration:underline}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row > .grow{flex:1 1 200px;min-width:0}
+.field{margin-bottom:14px}
+.hint{font-size:13.5px;color:var(--muted);margin:8px 0 0}
+.divider{height:1px;background:var(--line);margin:18px 0}
+
+/* ---------- roster ---------- */
+.roster{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--surface-2);border:1px solid var(--line);border-radius:999px;
+  padding:5px 6px 5px 13px;font-size:14.5px;font-weight:600;max-width:100%;
+}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{
+  flex:0 0 auto;width:22px;height:22px;border:0;border-radius:50%;cursor:pointer;
+  background:transparent;color:var(--muted);font-size:16px;line-height:1;display:grid;place-items:center;
+}
+.chip button:hover{background:var(--accent);color:#fff}
+.count{font-family:var(--display);font-size:15px;font-weight:600;color:var(--muted)}
+.empty{
+  border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;
+  color:var(--muted);font-size:14.5px;margin-top:14px;
+}
+
+/* ---------- rules ---------- */
+.rules{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.rules li{
+  display:flex;align-items:center;gap:10px;font-size:14.5px;
+  background:var(--surface-2);border-radius:10px;padding:8px 8px 8px 12px;
+}
+.rules li span{flex:1 1 auto;min-width:0}
+details.opts{margin-top:4px}
+details.opts summary{cursor:pointer;font-weight:700;font-size:14.5px;color:var(--muted);padding:6px 0}
+details.opts summary:hover{color:var(--ink)}
+details.opts[open] summary{margin-bottom:10px}
+
+/* ---------- draw ---------- */
+.stat-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.stat{flex:1 1 130px;background:var(--surface-2);border-radius:12px;padding:12px 14px}
+.stat .k{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+.stat .v{font-family:var(--display);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice{border-radius:10px;padding:12px 14px;font-size:14.5px;margin-top:14px;border:1px solid}
+.notice.ok{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.notice.bad{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+
+/* ---------- reveal ---------- */
+.progress-bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:4px 0 16px}
+.progress-bar i{display:block;height:100%;background:var(--good);transition:width .3s}
+.name-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.name-btn{
+  font:inherit;font-weight:700;font-size:16px;text-align:left;cursor:pointer;
+  background:var(--surface);border:1.5px solid var(--line);border-radius:12px;
+  padding:14px 14px;color:var(--ink);display:flex;align-items:center;gap:8px;
+  transition:border-color .15s,transform .08s;
+}
+.name-btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.name-btn .nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name-btn.done{background:var(--surface-2);color:var(--muted);border-color:var(--line);border-style:dashed}
+.name-btn.done:hover{transform:none;border-color:var(--line)}
+.tick{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+.pair-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px;font-size:15px}
+.pair-list li{display:flex;gap:8px;align-items:baseline;padding:7px 10px;background:var(--surface-2);border-radius:8px}
+.pair-list .g{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pair-list .arrow{color:var(--muted);flex:0 0 auto}
+.pair-list .r{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- overlay ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:50;background:var(--paper);
+  display:grid;place-items:center;padding:20px;
+}
+.overlay[hidden]{display:none}
+.sheet{
+  width:min(540px,100%);background:var(--surface);border:1px solid var(--line);
+  border-radius:20px;padding:30px 26px;box-shadow:var(--shadow);text-align:center;
+}
+.sheet .eyebrow{font-size:13px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--muted)}
+.sheet h3{font-size:clamp(22px,4.5vw,28px);font-weight:600;margin:10px 0 6px}
+.sheet p{color:var(--muted);font-size:15px;margin:0 auto;max-width:34ch}
+.sheet .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.giftee{
+  font-family:var(--display);font-weight:700;font-size:clamp(30px,8vw,52px);line-height:1.1;
+  color:var(--accent);margin:18px 0 10px;word-break:break-word;
+}
+.reveal-pop{animation:pop .45s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+.meta{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:14.5px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:700}
+.sheet .meta + p{margin-top:16px}
+.cover{
+  margin:20px auto 0;width:100%;max-width:340px;aspect-ratio:4/3;border-radius:16px;cursor:pointer;
+  background:var(--accent);color:#fff;border:0;font:inherit;font-weight:700;font-size:17px;
+  display:grid;place-items:center;gap:6px;
+}
+.cover:hover{filter:brightness(1.06)}
+.cover svg{width:46px;height:46px}
+#confetti{position:fixed;inset:0;z-index:60;pointer-events:none}
+#confetti[hidden]{display:none}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="6" y="20" width="36" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M4 20h40v7H4z" fill="var(--accent)"/>
+      <path d="M24 20v22" stroke="var(--accent)" stroke-width="3"/>
+      <path d="M24 20c-7 0-11-3-11-7s7-3 11 7c4-10 11-11 11-7s-4 7-11 7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <h1>Classroom Secret Santa</h1>
+      <p>Add your students, draw the names, then pass this device around the room. Everyone sees only the person they are buying for.</p>
+    </div>
+  </header>
+
+  <nav class="steps" role="tablist" aria-label="Steps">
+    <button class="step" id="tab1" role="tab" aria-selected="true" aria-controls="panel1" data-step="1">
+      <span class="num">1</span><span class="lab">Names<span class="sub" id="tab1sub">Nobody yet</span></span>
+    </button>
+    <button class="step" id="tab2" role="tab" aria-selected="false" aria-controls="panel2" data-step="2">
+      <span class="num">2</span><span class="lab">Draw<span class="sub" id="tab2sub">Not drawn</span></span>
+    </button>
+    <button class="step" id="tab3" role="tab" aria-selected="false" aria-controls="panel3" data-step="3">
+      <span class="num">3</span><span class="lab">Reveal<span class="sub" id="tab3sub">Waiting on the draw</span></span>
+    </button>
+  </nav>
+
+  <!-- STEP 1 -->
+  <section class="panel" id="panel1" role="tabpanel" aria-labelledby="tab1">
+    <div class="card">
+      <h2>Who is playing?</h2>
+      <p class="lede">Type a name and press Enter, or paste your whole class list at once.</p>
+      <div class="row">
+        <div class="grow">
+          <label for="nameInput">Add a student</label>
+          <input type="text" id="nameInput" placeholder="e.g. Aziza" autocomplete="off" spellcheck="false">
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" id="addBtn" type="button">Add</button>
+        </div>
+      </div>
+      <p class="hint">Use the name each student will recognise on screen. Two students with the same first name need something to tell them apart, like <em>Ali K.</em> and <em>Ali T.</em></p>
+
+      <details class="opts" id="pasteWrap">
+        <summary>Paste a list instead</summary>
+        <label for="pasteBox">One name per line, or separated by commas</label>
+        <textarea id="pasteBox" placeholder="Aziza&#10;Bekzod&#10;Dilnoza&#10;Eldor"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn btn-primary" id="pasteBtn" type="button">Add these names</button>
+        </div>
+      </details>
+
+      <div class="divider"></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="count" id="rosterCount">0 students</span>
+        <button class="btn btn-quiet" id="clearNames" type="button" hidden>Remove all</button>
+      </div>
+      <ul class="roster" id="roster"></ul>
+      <div class="empty" id="rosterEmpty">
+        No names yet. Add at least three.
+        <div style="margin-top:10px"><button class="btn btn-quiet" id="sampleBtn" type="button">Fill in six example names to try it out</button></div>
+      </div>
+    </div>
+
+    <div class="card" id="rulesCard">
+      <h2>Keep two students apart <span style="font-family:var(--body);font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Optional</span></h2>
+      <p class="lede">Best friends, siblings, or desk partners you would rather not pair. Each rule works both ways.</p>
+      <div class="row">
+        <div class="grow"><label for="ruleA">Student</label><select id="ruleA"></select></div>
+        <div class="grow"><label for="ruleB">Should not get</label><select id="ruleB"></select></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn" id="addRule" type="button">Add rule</button></div>
+      </div>
+      <p class="hint" id="ruleMsg" hidden></p>
+      <ul class="rules" id="rulesList"></ul>
+    </div>
+
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary btn-big" id="toDraw" type="button" style="max-width:260px">Next: draw the names</button>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="panel" id="panel2" role="tabpanel" aria-labelledby="tab2" hidden>
+    <div class="card">
+      <h2>Gift details</h2>
+      <p class="lede">Shown on every student's card when they open their name. Leave blank to hide.</p>
+      <div class="row">
+        <div class="grow field"><label for="budget">Spending limit</label><input type="text" id="budget" placeholder="e.g. 50,000 so'm" autocomplete="off"></div>
+        <div class="grow field"><label for="exchange">Exchange day</label><input type="date" id="exchange"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Draw</h2>
+      <p class="lede">Everyone gives one gift and gets one gift. Nobody draws themselves, and nobody is in a straight swap with another student.</p>
+      <div class="stat-row">
+        <div class="stat"><div class="k">Students</div><div class="v" id="sCount">0</div></div>
+        <div class="stat"><div class="k">Rules</div><div class="v" id="sRules">0</div></div>
+        <div class="stat"><div class="k">Status</div><div class="v" id="sStatus">Not drawn</div></div>
+      </div>
+      <button class="btn btn-primary btn-big" id="drawBtn" type="button">Draw names</button>
+      <div class="notice bad" id="drawMsg" hidden></div>
+      <p class="hint" id="redrawHint" hidden>Drawing again wipes every reveal, so only do it before students start opening their names.</p>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn" id="backNames" type="button">Back to names</button>
+      <button class="btn btn-primary" id="toReveal" type="button" hidden>Next: hand out the names</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="panel" id="panel3" role="tabpanel" aria-labelledby="tab3" hidden>
+    <div class="card">
+      <h2>Tap your own name</h2>
+      <p class="lede" id="revealLede">Pass the device to one student at a time. Each name can be opened once, then it locks.</p>
+      <div class="progress-bar"><i id="progFill" style="width:0%"></i></div>
+      <div class="name-grid" id="nameGrid"></div>
+    </div>
+
+    <div class="card">
+      <details class="opts">
+        <summary>Teacher only</summary>
+        <p class="hint" style="margin-top:0">Keep this closed while students are at the screen.</p>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="showPairs" type="button">Show every pairing</button>
+          <button class="btn" id="copyPairs" type="button">Copy the list</button>
+          <button class="btn" id="resetReveals" type="button">Unlock all names</button>
+        </div>
+        <p class="hint" id="copyMsg" hidden></p>
+        <ul class="pair-list" id="pairList" hidden></ul>
+        <div class="divider"></div>
+        <button class="btn btn-quiet" id="startOver" type="button">Start over and clear everything</button>
+      </details>
+    </div>
+    <button class="btn" id="backDraw" type="button">Back to the draw</button>
+  </section>
+
+  <footer>Names and pairings stay in this browser on this device. Nothing is sent anywhere.</footer>
+</div>
+
+<div class="overlay" id="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet" id="sheet"></div>
+</div>
+<canvas id="confetti" hidden></canvas>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "classroom-secret-santa-v1";
+  var state = { names:[], rules:[], pairs:null, revealed:[], budget:"", date:"", step:1 };
+
+  /* ---------- storage ---------- */
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  }
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return null;
+      var d = JSON.parse(raw);
+      return d && typeof d === "object" ? d : null;
+    }catch(e){ return null; }
+  }
+  function adopt(d){
+    if(!d || typeof d !== "object") return;
+    state.names    = Array.isArray(d.names) ? d.names.filter(function(n){return typeof n==="string";}) : [];
+    state.rules    = Array.isArray(d.rules) ? d.rules.filter(function(r){return Array.isArray(r)&&r.length===2;}) : [];
+    state.pairs    = Array.isArray(d.pairs) ? d.pairs.filter(function(p){return p&&typeof p.g==="string"&&typeof p.r==="string";}) : null;
+    if(state.pairs && !state.pairs.length) state.pairs = null;
+    state.revealed = Array.isArray(d.revealed) ? d.revealed.filter(function(n){return typeof n==="string";}) : [];
+    state.budget   = typeof d.budget === "string" ? d.budget : "";
+    state.date     = typeof d.date === "string" ? d.date : "";
+    state.step     = (d.step === 2 || d.step === 3) ? d.step : 1;
+  }
+
+  /* ---------- helpers ---------- */
+  var $ = function(id){ return document.getElementById(id); };
+  function tidy(s){ return String(s).replace(/\s+/g," ").trim(); }
+  function same(a,b){ return a.toLocaleLowerCase() === b.toLocaleLowerCase(); }
+  function has(name){ return state.names.some(function(n){ return same(n,name); }); }
+  function rnd(n){
+    if(window.crypto && window.crypto.getRandomValues){
+      var a = new Uint32Array(1);
+      window.crypto.getRandomValues(a);
+      return a[0] % n;
+    }
+    return Math.floor(Math.random()*n);
+  }
+  function shuffle(a){
+    for(var i=a.length-1;i>0;i--){ var j=rnd(i+1), t=a[i]; a[i]=a[j]; a[j]=t; }
+    return a;
+  }
+  function prettyDate(iso){
+    if(!iso) return "";
+    var p = iso.split("-");
+    if(p.length !== 3) return iso;
+    var d = new Date(Number(p[0]), Number(p[1])-1, Number(p[2]));
+    if(isNaN(d.getTime())) return iso;
+    try{ return d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"}); }
+    catch(e){ return iso; }
+  }
+
+  /* ---------- the draw ---------- */
+  function drawNames(names, rules){
+    var banned = {};
+    rules.forEach(function(r){
+      banned[r[0]+"\u0000"+r[1]] = true;
+      banned[r[1]+"\u0000"+r[0]] = true;
+    });
+    for(var attempt=0; attempt<6000; attempt++){
+      var ring = shuffle(names.slice());
+      var ok = true;
+      for(var i=0;i<ring.length;i++){
+        var g = ring[i], r = ring[(i+1)%ring.length];
+        if(g === r || banned[g+"\u0000"+r]){ ok = false; break; }
+      }
+      if(ok){
+        return ring.map(function(g,i){ return { g:g, r:ring[(i+1)%ring.length] }; });
+      }
+    }
+    return null;
+  }
+  function giftee(name){
+    if(!state.pairs) return null;
+    for(var i=0;i<state.pairs.length;i++){ if(state.pairs[i].g === name) return state.pairs[i].r; }
+    return null;
+  }
+
+  /* ---------- rendering ---------- */
+  function renderRoster(){
+    var ul = $("roster"); ul.textContent = "";
+    state.names.forEach(function(name){
+      var li = document.createElement("li"); li.className = "chip";
+      var span = document.createElement("span"); span.textContent = name;
+      var b = document.createElement("button");
+      b.type = "button"; b.innerHTML = "&times;";
+      b.setAttribute("aria-label","Remove " + name);
+      b.addEventListener("click", function(){ removeName(name); });
+      li.appendChild(span); li.appendChild(b); ul.appendChild(li);
+    });
+    var n = state.names.length;
+    $("rosterCount").textContent = n === 1 ? "1 student" : n + " students";
+    $("rosterEmpty").hidden = n > 0;
+    $("clearNames").hidden = n === 0;
+    $("tab1sub").textContent = n === 0 ? "Nobody yet" : (n === 1 ? "1 student" : n + " students");
+  }
+
+  function renderRuleControls(){
+    var card = $("rulesCard");
+    card.hidden = state.names.length < 3;
+    var a = $("ruleA"), b = $("ruleB");
+    [a,b].forEach(function(sel){
+      var keep = sel.value;
+      sel.textContent = "";
+      state.names.forEach(function(name){
+        var o = document.createElement("option");
+        o.value = name; o.textContent = name;
+        sel.appendChild(o);
+      });
+      if(keep && has(keep)) sel.value = keep;
+    });
+    if(state.names.length > 1 && a.value === b.value) b.selectedIndex = 1;
+
+    var ul = $("rulesList"); ul.textContent = "";
+    state.rules.forEach(function(rule, idx){
+      var li = document.createElement("li");
+      var s = document.createElement("span");
+      s.textContent = rule[0] + "  and  " + rule[1];
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "btn btn-quiet"; btn.textContent = "Remove";
+      btn.addEventListener("click", function(){
+        state.rules.splice(idx,1); save(); render();
+      });
+      li.appendChild(s); li.appendChild(btn); ul.appendChild(li);
+    });
+  }
+
+  function renderDraw(){
+    $("sCount").textContent = state.names.length;
+    $("sRules").textContent = state.rules.length;
+    $("sStatus").textContent = state.pairs ? "Drawn" : "Not drawn";
+    $("budget").value = state.budget;
+    $("exchange").value = state.date;
+    $("drawBtn").textContent = state.pairs ? "Draw again" : "Draw names";
+    $("drawBtn").disabled = state.names.length < 3;
+    $("redrawHint").hidden = !state.pairs;
+    $("toReveal").hidden = !state.pairs;
+    $("tab2sub").textContent = state.pairs ? "Names drawn" : (state.names.length < 3 ? "Add three names first" : "Ready to draw");
+  }
+
+  function renderReveal(){
+    var grid = $("nameGrid"); grid.textContent = "";
+    if(!state.pairs){
+      var p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "Draw the names first.";
+      grid.appendChild(p);
+      $("progFill").style.width = "0%";
+      $("tab3sub").textContent = "Waiting on the draw";
+      return;
+    }
+    var done = 0;
+    state.names.forEach(function(name){
+      var opened = state.revealed.indexOf(name) !== -1;
+      if(opened) done++;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "name-btn" + (opened ? " done" : "");
+      var nm = document.createElement("span");
+      nm.className = "nm"; nm.textContent = name;
+      btn.appendChild(nm);
+      if(opened){
+        var t = document.createElement("span");
+        t.className = "tick"; t.textContent = "\u2713";
+        t.setAttribute("aria-label","already opened");
+        btn.appendChild(t);
+      }
+      btn.addEventListener("click", function(){ openFor(name, opened); });
+      grid.appendChild(btn);
+    });
+    var pct = state.names.length ? Math.round(done/state.names.length*100) : 0;
+    $("progFill").style.width = pct + "%";
+    $("revealLede").textContent = done === state.names.length
+      ? "Everyone has opened their name. Happy gifting!"
+      : "Pass the device to one student at a time. " + done + " of " + state.names.length + " have opened their name.";
+    $("tab3sub").textContent = done + " of " + state.names.length + " opened";
+
+    var ul = $("pairList"); ul.textContent = "";
+    state.pairs.forEach(function(p){
+      var li = document.createElement("li");
+      var g = document.createElement("span"); g.className = "g"; g.textContent = p.g;
+      var ar = document.createElement("span"); ar.className = "arrow"; ar.textContent = "buys for";
+      var r = document.createElement("span"); r.className = "r"; r.textContent = p.r;
+      li.appendChild(g); li.appendChild(ar); li.appendChild(r); ul.appendChild(li);
+    });
+  }
+
+  function render(){
+    renderRoster();
+    renderRuleControls();
+    renderDraw();
+    renderReveal();
+    [1,2,3].forEach(function(i){
+      var tab = $("tab"+i), panel = $("panel"+i);
+      var on = state.step === i;
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      panel.hidden = !on;
+    });
+    $("tab2").disabled = state.names.length < 3;
+    $("tab3").disabled = !state.pairs;
+    $("toDraw").disabled = state.names.length < 3;
+  }
+
+  function go(step){
+    if(step === 2 && state.names.length < 3) return;
+    if(step === 3 && !state.pairs) return;
+    state.step = step; save(); render();
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+
+  /* ---------- roster actions ---------- */
+  function addName(raw){
+    var name = tidy(raw);
+    if(!name) return false;
+    if(name.length > 40) name = name.slice(0,40);
+    if(has(name)) return false;
+    state.names.push(name);
+    return true;
+  }
+  function removeName(name){
+    state.names = state.names.filter(function(n){ return n !== name; });
+    state.rules = state.rules.filter(function(r){ return r[0] !== name && r[1] !== name; });
+    clearDraw();
+    save(); render();
+  }
+  function clearDraw(){
+    state.pairs = null;
+    state.revealed = [];
+    if(state.step === 3) state.step = 2;
+  }
+
+  /* ---------- overlay ---------- */
+  var overlay = $("overlay"), sheet = $("sheet"), lastFocus = null;
+  function closeSheet(){
+    overlay.hidden = true;
+    sheet.textContent = "";
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text != null) e.textContent = text;
+    return e;
+  }
+  function showSheet(build){
+    lastFocus = document.activeElement;
+    sheet.textContent = "";
+    build(sheet);
+    overlay.hidden = false;
+    var first = sheet.querySelector("button");
+    if(first) first.focus();
+  }
+
+  function openFor(name, alreadyOpened){
+    if(alreadyOpened){
+      showSheet(function(s){
+        s.appendChild(el("div","eyebrow","Already opened"));
+        var h = el("h3", null, name + " has already seen their name");
+        h.id = "sheetTitle"; s.appendChild(h);
+        s.appendChild(el("p", null, "Ask your teacher to unlock it if you need to look again."));
+        var a = el("div","actions");
+        var ok = el("button","btn btn-primary","Back");
+        ok.type = "button"; ok.addEventListener("click", closeSheet);
+        a.appendChild(ok); s.appendChild(a);
+      });
+      return;
+    }
+    showSheet(function(s){
+      s.appendChild(el("div","eyebrow","Step 1 of 2"));
+      var h = el("h3", null, "Is this you, " + name + "?");
+      h.id = "sheetTitle"; s.appendChild(h);
+      s.appendChild(el("p", null, "Check that nobody else can see the screen before you open it."));
+      var a = el("div","actions");
+      var no = el("button","btn","Not me");
+      no.type = "button"; no.addEventListener("click", closeSheet);
+      var yes = el("button","btn btn-primary","Yes, that's me");
+      yes.type = "button"; yes.addEventListener("click", function(){ coverFor(name); });
+      a.appendChild(no); a.appendChild(yes); s.appendChild(a);
+    });
+  }
+
+  function coverFor(name){
+    showSheet(function(s){
+      s.appendChild(el("div","eyebrow","Step 2 of 2"));
+      var h = el("h3", null, "Ready, " + name + "?");
+      h.id = "sheetTitle"; s.appendChild(h);
+      s.appendChild(el("p", null, "Tap the box to see who you are buying a gift for."));
+      var cover = document.createElement("button");
+      cover.type = "button"; cover.className = "cover";
+      cover.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="21" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M5 21h38v7H5z" fill="currentColor"/><path d="M24 21v21" stroke="currentColor" stroke-width="3"/><path d="M24 21c-7 0-11-3-11-7s7-3 11 7c4-10 11-11 11-7s-4 7-11 7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>';
+      cover.appendChild(el("span", null, "Tap to open"));
+      cover.addEventListener("click", function(){ revealFor(name); });
+      s.appendChild(cover);
+    });
+  }
+
+  function revealFor(name){
+    var target = giftee(name);
+    if(!target){ closeSheet(); return; }
+    if(state.revealed.indexOf(name) === -1) state.revealed.push(name);
+    save();
+    showSheet(function(s){
+      s.appendChild(el("div","eyebrow", name + ", you are the Secret Santa for"));
+      var g = el("div","giftee reveal-pop", target);
+      g.id = "sheetTitle"; s.appendChild(g);
+      if(state.budget || state.date){
+        var m = el("div","meta");
+        if(state.budget){
+          var b1 = el("span"); b1.appendChild(document.createTextNode("Spend up to "));
+          b1.appendChild(el("b", null, state.budget)); m.appendChild(b1);
+        }
+        if(state.date){
+          var b2 = el("span"); b2.appendChild(document.createTextNode("Bring it on "));
+          b2.appendChild(el("b", null, prettyDate(state.date))); m.appendChild(b2);
+        }
+        s.appendChild(m);
+      }
+      s.appendChild(el("p", null, "Keep it secret. Tap Done and hand the device to the next person."));
+      var a = el("div","actions");
+      var done = el("button","btn btn-primary","Done \u2014 hide it");
+      done.type = "button";
+      done.addEventListener("click", function(){ closeSheet(); render(); });
+      a.appendChild(done); s.appendChild(a);
+    });
+    confetti();
+  }
+
+  /* ---------- confetti ---------- */
+  function confetti(){
+    if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var cv = $("confetti");
+    var ctx = cv.getContext && cv.getContext("2d");
+    if(!ctx) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var W = cv.clientWidth || window.innerWidth, H = cv.clientHeight || window.innerHeight;
+    cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    cv.hidden = false;
+    var colors = ["#b02a33","#1f6b4f","#a8792c","#e8757b","#58c398"];
+    var bits = [];
+    for(var i=0;i<90;i++){
+      bits.push({
+        x: W/2 + (Math.random()-0.5)*W*0.5,
+        y: H*0.42 + (Math.random()-0.5)*40,
+        vx:(Math.random()-0.5)*7,
+        vy:-(3+Math.random()*8),
+        s: 4+Math.random()*6,
+        rot: Math.random()*Math.PI,
+        vr:(Math.random()-0.5)*0.3,
+        c: colors[Math.floor(Math.random()*colors.length)]
+      });
+    }
+    var frames = 0;
+    function tick(){
+      frames++;
+      ctx.clearRect(0,0,W,H);
+      for(var i=0;i<bits.length;i++){
+        var b = bits[i];
+        b.vy += 0.22; b.x += b.vx; b.y += b.vy; b.rot += b.vr;
+        ctx.save();
+        ctx.translate(b.x,b.y); ctx.rotate(b.rot);
+        ctx.fillStyle = b.c;
+        ctx.globalAlpha = Math.max(0, 1 - frames/110);
+        ctx.fillRect(-b.s/2,-b.s/2,b.s,b.s*0.6);
+        ctx.restore();
+      }
+      if(frames < 110){ requestAnimationFrame(tick); }
+      else { ctx.clearRect(0,0,W,H); cv.hidden = true; }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- wiring ---------- */
+  function wire(){
+    $("addBtn").addEventListener("click", function(){
+      if(addName($("nameInput").value)){ clearDraw(); save(); render(); }
+      $("nameInput").value = "";
+      $("nameInput").focus();
+    });
+    $("nameInput").addEventListener("keydown", function(e){
+      if(e.key === "Enter"){ e.preventDefault(); $("addBtn").click(); }
+    });
+    $("pasteBtn").addEventListener("click", function(){
+      var parts = $("pasteBox").value.split(/[\n,;\t]+/);
+      var added = 0;
+      parts.forEach(function(p){ if(addName(p)) added++; });
+      if(added){ clearDraw(); save(); render(); }
+      $("pasteBox").value = "";
+      $("pasteWrap").open = false;
+    });
+    $("sampleBtn").addEventListener("click", function(){
+      ["Aziza","Bekzod","Dilnoza","Eldor","Gulnora","Jasur"].forEach(addName);
+      clearDraw(); save(); render();
+    });
+    $("clearNames").addEventListener("click", function(){
+      state.names = []; state.rules = []; clearDraw();
+      state.step = 1; save(); render();
+    });
+    $("addRule").addEventListener("click", function(){
+      var a = $("ruleA").value, b = $("ruleB").value, msg = $("ruleMsg");
+      msg.hidden = true;
+      if(!a || !b) return;
+      if(a === b){ msg.textContent = "Pick two different students."; msg.hidden = false; return; }
+      var dupe = state.rules.some(function(r){
+        return (r[0]===a&&r[1]===b) || (r[0]===b&&r[1]===a);
+      });
+      if(dupe){ msg.textContent = "That rule is already on the list."; msg.hidden = false; return; }
+      state.rules.push([a,b]); clearDraw(); save(); render();
+    });
+    $("toDraw").addEventListener("click", function(){ go(2); });
+    $("backNames").addEventListener("click", function(){ go(1); });
+    $("toReveal").addEventListener("click", function(){ go(3); });
+    $("backDraw").addEventListener("click", function(){ go(2); });
+    [1,2,3].forEach(function(i){
+      $("tab"+i).addEventListener("click", function(){ go(i); });
+    });
+    $("budget").addEventListener("input", function(){ state.budget = $("budget").value; save(); });
+    $("exchange").addEventListener("change", function(){ state.date = $("exchange").value; save(); });
+
+    $("drawBtn").addEventListener("click", function(){
+      var msg = $("drawMsg"); msg.hidden = true;
+      if(state.names.length < 3) return;
+      var result = drawNames(state.names, state.rules);
+      if(!result){
+        msg.textContent = "Those rules cannot all be kept with this many students. Remove a rule and draw again.";
+        msg.hidden = false;
+        return;
+      }
+      state.pairs = result;
+      state.revealed = [];
+      save(); render();
+      go(3);
+    });
+
+    $("showPairs").addEventListener("click", function(){
+      var ul = $("pairList");
+      ul.hidden = !ul.hidden;
+      $("showPairs").textContent = ul.hidden ? "Show every pairing" : "Hide the pairings";
+    });
+    $("copyPairs").addEventListener("click", function(){
+      if(!state.pairs) return;
+      var text = state.pairs.map(function(p){ return p.g + " buys for " + p.r; }).join("\n");
+      var msg = $("copyMsg");
+      try{
+        navigator.clipboard.writeText(text).then(function(){
+          msg.textContent = "Copied " + state.pairs.length + " pairings.";
+          msg.hidden = false;
+        }, function(){
+          msg.textContent = "Could not copy. Use Show every pairing and select the list by hand.";
+          msg.hidden = false;
+        });
+      }catch(e){
+        msg.textContent = "Could not copy. Use Show every pairing and select the list by hand.";
+        msg.hidden = false;
+      }
+    });
+    $("resetReveals").addEventListener("click", function(){
+      state.revealed = []; save(); render();
+    });
+    $("startOver").addEventListener("click", function(){
+      showSheet(function(s){
+        s.appendChild(el("div","eyebrow","Start over"));
+        var h = el("h3", null, "Clear the names and the draw?");
+        h.id = "sheetTitle"; s.appendChild(h);
+        s.appendChild(el("p", null, "Everything on this page goes back to empty. This cannot be undone."));
+        var a = el("div","actions");
+        var no = el("button","btn","Keep it");
+        no.type = "button"; no.addEventListener("click", closeSheet);
+        var yes = el("button","btn btn-primary","Clear everything");
+        yes.type = "button";
+        yes.addEventListener("click", function(){
+          state.names = []; state.rules = []; state.pairs = null;
+          state.revealed = []; state.budget = ""; state.date = ""; state.step = 1;
+          save(); closeSheet(); render();
+        });
+        a.appendChild(no); a.appendChild(yes); s.appendChild(a);
+      });
+    });
+
+    overlay.addEventListener("click", function(e){ if(e.target === overlay) closeSheet(); });
+    document.addEventListener("keydown", function(e){
+      if(e.key === "Escape" && !overlay.hidden) closeSheet();
+    });
+  }
+
+  function start(snap){
+    var incoming = (snap && snap.state) ? snap.state : load();
+    adopt(incoming || {});
+    wire();
+    render();
+  }
+
+  try{
+    if(window.claude && window.claude.hot && window.claude.hot.snapshot){
+      window.claude.hot.snapshot(function(){ return { state: state }; });
+    }
+  }catch(e){}
+  if(window.claude && window.claude.hot && window.claude.hot.ready){
+    window.claude.hot.ready(start);
+  }else{
+    start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+  }
+})();
+</script>
+</body>
+</html>
