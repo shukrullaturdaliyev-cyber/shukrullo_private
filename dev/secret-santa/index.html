@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Classroom Secret Santa</title>
-<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students take turns tapping their own name on the teacher's device to privately see who they are buying a gift for, and each name locks once it has been opened. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
+<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students can take turns on one device, each name locking once opened, or get a private code and open their own match on their own phone from the shared link. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* Layout: one centred column, three numbered steps, one panel on screen at a time. */
+/* Layout: one centred column. Teacher sees three numbered steps; a student with a code sees a single phone-width card. */
 :root{
   --paper:#f8f6f1;
   --surface:#ffffff;
@@ -21,105 +21,61 @@
   --accent-soft:#f7e6e4;
   --gold:#a8792c;
   --good:#1f6b4f;
+  --good-soft:#e4f1ea;
   --shadow:0 1px 2px rgba(22,48,42,.06),0 8px 24px rgba(22,48,42,.07);
   --display:"Fraunces",Georgia,"Times New Roman",serif;
   --body:"Nunito Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#0d1a17;
-    --surface:#15241f;
-    --surface-2:#1b2f29;
-    --ink:#e9f1ed;
-    --muted:#93aaa1;
-    --line:#26403a;
-    --accent:#e8757b;
-    --accent-soft:#39211f;
-    --gold:#d7ad63;
-    --good:#58c398;
+    --paper:#0d1a17;--surface:#15241f;--surface-2:#1b2f29;--ink:#e9f1ed;--muted:#93aaa1;
+    --line:#26403a;--accent:#e8757b;--accent-soft:#39211f;--gold:#d7ad63;--good:#58c398;--good-soft:#17332a;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#0d1a17;
-  --surface:#15241f;
-  --surface-2:#1b2f29;
-  --ink:#e9f1ed;
-  --muted:#93aaa1;
-  --line:#26403a;
-  --accent:#e8757b;
-  --accent-soft:#39211f;
-  --gold:#d7ad63;
-  --good:#58c398;
+  --paper:#0d1a17;--surface:#15241f;--surface-2:#1b2f29;--ink:#e9f1ed;--muted:#93aaa1;
+  --line:#26403a;--accent:#e8757b;--accent-soft:#39211f;--gold:#d7ad63;--good:#58c398;--good-soft:#17332a;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
   color-scheme:dark;
 }
 
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{
-  background:var(--paper);
-  color:var(--ink);
-  font-family:var(--body);
-  font-size:16px;
-  line-height:1.55;
-  -webkit-font-smoothing:antialiased;
-}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
 .wrap{max-width:860px;margin:0 auto;padding:28px 18px 72px}
+.wrap.narrow{max-width:560px}
 h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
 
-/* ---------- header ---------- */
 .masthead{display:flex;align-items:flex-start;gap:14px;margin-bottom:22px}
 .mark{flex:0 0 auto;width:42px;height:42px;margin-top:4px}
 .masthead h1{font-size:clamp(26px,5vw,36px);font-weight:700;line-height:1.1}
 .masthead p{margin:6px 0 0;color:var(--muted);font-size:15px;max-width:52ch}
 
-/* ---------- stepper ---------- */
 .steps{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
-.step{
-  flex:1 1 190px;display:flex;align-items:center;gap:10px;
-  background:var(--surface);border:1px solid var(--line);border-radius:12px;
-  padding:10px 12px;font:inherit;color:var(--muted);cursor:pointer;text-align:left;
-  transition:border-color .15s,color .15s,background .15s;
-}
+.step{flex:1 1 190px;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;color:var(--muted);cursor:pointer;text-align:left;transition:border-color .15s,color .15s}
 .step:hover:not([disabled]){border-color:var(--ink)}
 .step[disabled]{cursor:not-allowed;opacity:.5}
-.step[aria-selected="true"]{border-color:var(--ink);color:var(--ink);background:var(--surface)}
-.step .num{
-  flex:0 0 auto;width:24px;height:24px;border-radius:50%;
-  display:grid;place-items:center;font-size:13px;font-weight:700;
-  background:var(--surface-2);color:var(--muted);
-}
+.step[aria-selected="true"]{border-color:var(--ink);color:var(--ink)}
+.step .num{flex:0 0 auto;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--surface-2);color:var(--muted)}
 .step[aria-selected="true"] .num{background:var(--accent);color:#fff}
 .step .lab{font-weight:600;font-size:14.5px}
 .step .sub{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
 
-/* ---------- cards ---------- */
-.card{
-  background:var(--surface);border:1px solid var(--line);border-radius:16px;
-  padding:20px;box-shadow:var(--shadow);margin-bottom:16px;
-}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
 .card h2{font-size:20px;font-weight:600;margin-bottom:4px}
 .card .lede{color:var(--muted);font-size:14.5px;margin:0 0 16px}
+.tag{font-family:var(--body);font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .panel[hidden]{display:none}
 
-/* ---------- controls ---------- */
 label{display:block;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-input[type=text],input[type=date],textarea,select{
-  width:100%;font:inherit;color:var(--ink);background:var(--surface);
-  border:1px solid var(--line);border-radius:10px;padding:10px 12px;
-}
+input[type=text],input[type=date],input[type=url],textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 textarea{min-height:110px;resize:vertical;line-height:1.5}
-input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,.name-btn:focus-visible{
-  outline:3px solid var(--accent);outline-offset:2px;
-}
-.btn{
-  font:inherit;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;
-  border:1px solid var(--line);background:var(--surface);color:var(--ink);
-  transition:transform .08s,background .15s,border-color .15s;
-}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,.name-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{font:inherit;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);transition:transform .08s,background .15s,border-color .15s}
 .btn:active{transform:translateY(1px)}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -133,59 +89,37 @@ input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-vis
 .hint{font-size:13.5px;color:var(--muted);margin:8px 0 0}
 .divider{height:1px;background:var(--line);margin:18px 0}
 
-/* ---------- roster ---------- */
 .roster{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
-.chip{
-  display:inline-flex;align-items:center;gap:6px;
-  background:var(--surface-2);border:1px solid var(--line);border-radius:999px;
-  padding:5px 6px 5px 13px;font-size:14.5px;font-weight:600;max-width:100%;
-}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 13px;font-size:14.5px;font-weight:600;max-width:100%}
 .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip button{
-  flex:0 0 auto;width:22px;height:22px;border:0;border-radius:50%;cursor:pointer;
-  background:transparent;color:var(--muted);font-size:16px;line-height:1;display:grid;place-items:center;
-}
+.chip button{flex:0 0 auto;width:22px;height:22px;border:0;border-radius:50%;cursor:pointer;background:transparent;color:var(--muted);font-size:16px;line-height:1;display:grid;place-items:center}
 .chip button:hover{background:var(--accent);color:#fff}
 .count{font-family:var(--display);font-size:15px;font-weight:600;color:var(--muted)}
-.empty{
-  border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;
-  color:var(--muted);font-size:14.5px;margin-top:14px;
-}
+.empty{border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--muted);font-size:14.5px;margin-top:14px}
 
-/* ---------- rules ---------- */
 .rules{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
-.rules li{
-  display:flex;align-items:center;gap:10px;font-size:14.5px;
-  background:var(--surface-2);border-radius:10px;padding:8px 8px 8px 12px;
-}
+.rules li{display:flex;align-items:center;gap:10px;font-size:14.5px;background:var(--surface-2);border-radius:10px;padding:8px 8px 8px 12px}
 .rules li span{flex:1 1 auto;min-width:0}
 details.opts{margin-top:4px}
 details.opts summary{cursor:pointer;font-weight:700;font-size:14.5px;color:var(--muted);padding:6px 0}
 details.opts summary:hover{color:var(--ink)}
 details.opts[open] summary{margin-bottom:10px}
 
-/* ---------- draw ---------- */
 .stat-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .stat{flex:1 1 130px;background:var(--surface-2);border-radius:12px;padding:12px 14px}
 .stat .k{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
 .stat .v{font-family:var(--display);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .notice{border-radius:10px;padding:12px 14px;font-size:14.5px;margin-top:14px;border:1px solid}
-.notice.ok{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.notice.ok{background:var(--good-soft);border-color:var(--good);color:var(--ink)}
 .notice.bad{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
 
-/* ---------- reveal ---------- */
 .progress-bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:4px 0 16px}
 .progress-bar i{display:block;height:100%;background:var(--good);transition:width .3s}
 .name-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.name-btn{
-  font:inherit;font-weight:700;font-size:16px;text-align:left;cursor:pointer;
-  background:var(--surface);border:1.5px solid var(--line);border-radius:12px;
-  padding:14px 14px;color:var(--ink);display:flex;align-items:center;gap:8px;
-  transition:border-color .15s,transform .08s;
-}
+.name-btn{font:inherit;font-weight:700;font-size:16px;text-align:left;cursor:pointer;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:14px;color:var(--ink);display:flex;align-items:center;gap:8px;transition:border-color .15s,transform .08s}
 .name-btn:hover{border-color:var(--accent);transform:translateY(-1px)}
 .name-btn .nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.name-btn.done{background:var(--surface-2);color:var(--muted);border-color:var(--line);border-style:dashed}
+.name-btn.done{background:var(--surface-2);color:var(--muted);border-style:dashed}
 .name-btn.done:hover{transform:none;border-color:var(--line)}
 .tick{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
 .pair-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px;font-size:15px}
@@ -193,48 +127,91 @@ details.opts[open] summary{margin-bottom:10px}
 .pair-list .g{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pair-list .arrow{color:var(--muted);flex:0 0 auto}
 .pair-list .r{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
+.code-list li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--surface-2);border-radius:8px;font-size:15px}
+.code-list .who{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-list .cd{font-family:var(--mono);font-size:16px;font-weight:700;letter-spacing:.08em;color:var(--accent);flex:0 0 auto}
 
-/* ---------- overlay ---------- */
-.overlay{
-  position:fixed;inset:0;z-index:50;background:var(--paper);
-  display:grid;place-items:center;padding:20px;
-}
-.overlay[hidden]{display:none}
-.sheet{
-  width:min(540px,100%);background:var(--surface);border:1px solid var(--line);
-  border-radius:20px;padding:30px 26px;box-shadow:var(--shadow);text-align:center;
-}
+.overlay{position:fixed;inset:0;z-index:50;background:var(--paper);display:grid;place-items:center;padding:20px}
+.sheet{width:min(540px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:30px 26px;box-shadow:var(--shadow);text-align:center}
 .sheet .eyebrow{font-size:13px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--muted)}
 .sheet h3{font-size:clamp(22px,4.5vw,28px);font-weight:600;margin:10px 0 6px}
 .sheet p{color:var(--muted);font-size:15px;margin:0 auto;max-width:34ch}
 .sheet .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
-.giftee{
-  font-family:var(--display);font-weight:700;font-size:clamp(30px,8vw,52px);line-height:1.1;
-  color:var(--accent);margin:18px 0 10px;word-break:break-word;
-}
+.giftee{font-family:var(--display);font-weight:700;font-size:clamp(30px,8vw,52px);line-height:1.1;color:var(--accent);margin:18px 0 10px;word-break:break-word}
 .reveal-pop{animation:pop .45s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
 .meta{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:14.5px;color:var(--muted)}
 .meta b{color:var(--ink);font-weight:700}
 .sheet .meta + p{margin-top:16px}
-.cover{
-  margin:20px auto 0;width:100%;max-width:340px;aspect-ratio:4/3;border-radius:16px;cursor:pointer;
-  background:var(--accent);color:#fff;border:0;font:inherit;font-weight:700;font-size:17px;
-  display:grid;place-items:center;gap:6px;
-}
+.cover{margin:20px auto 0;width:100%;max-width:340px;aspect-ratio:4/3;border-radius:16px;cursor:pointer;background:var(--accent);color:#fff;border:0;font:inherit;font-weight:700;font-size:17px;display:grid;place-items:center;gap:6px}
 .cover:hover{filter:brightness(1.06)}
 .cover svg{width:46px;height:46px}
 #confetti{position:fixed;inset:0;z-index:60;pointer-events:none}
-#confetti[hidden]{display:none}
-@media (prefers-reduced-motion: reduce){
-  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
-}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.code-in{font-family:var(--mono);font-size:26px;letter-spacing:.22em;text-align:center;text-transform:uppercase;font-weight:700}
+.sv-head{text-align:center;margin-bottom:20px}
+.sv-head h1{font-size:clamp(24px,6vw,32px);font-weight:700}
+.sv-head p{color:var(--muted);margin:8px 0 0;font-size:15px}
+.sv-card{text-align:center}
+.sv-card .giftee{margin-top:14px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
 footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
+[hidden]{display:none !important}
+footer button{font-size:13.5px}
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<!-- STUDENT VIEW -->
+<div class="wrap narrow" id="studentView" hidden>
+  <div class="sv-head">
+    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" style="margin:0 auto 8px;display:block">
+      <rect x="6" y="20" width="36" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M4 20h40v7H4z" fill="var(--accent)"/>
+      <path d="M24 20v22" stroke="var(--accent)" stroke-width="3"/>
+      <path d="M24 20c-7 0-11-3-11-7s7-3 11 7c4-10 11-11 11-7s-4 7-11 7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <h1>Secret Santa</h1>
+    <p id="svIntro">Find your name, then type the code your teacher gave you.</p>
+  </div>
+
+  <div class="card" id="svPick">
+    <h2>Who are you?</h2>
+    <p class="lede">Tap your own name.</p>
+    <div class="name-grid" id="svGrid"></div>
+  </div>
+
+  <div class="card sv-card" id="svCode" hidden>
+    <h2 id="svGreet">Hello</h2>
+    <p class="lede">Type your six-character code. Letters and numbers only.</p>
+    <label for="svInput" class="sr-only" style="text-align:left">Your code</label>
+    <input type="text" id="svInput" class="code-in" maxlength="9" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABC234">
+    <div class="notice bad" id="svErr" hidden></div>
+    <div class="row" style="justify-content:center;margin-top:16px">
+      <button class="btn" id="svBack" type="button">Not me</button>
+      <button class="btn btn-primary" id="svOpen" type="button">Open my name</button>
+    </div>
+  </div>
+
+  <div class="card sv-card" id="svResult" hidden>
+    <div class="eyebrow" id="svResultEyebrow" style="font-size:13px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--muted)"></div>
+    <div class="giftee reveal-pop" id="svGiftee"></div>
+    <div class="meta" id="svMeta"></div>
+    <p class="hint">Keep it to yourself. You can come back to this page any time with your code.</p>
+    <div class="row" style="justify-content:center;margin-top:16px">
+      <button class="btn" id="svHide" type="button">Hide it</button>
+    </div>
+  </div>
+
+  <footer>
+    Your code never leaves your phone, and the page cannot be read without it.
+    <div style="margin-top:8px"><button class="btn btn-quiet" id="svTeacher" type="button">I'm the teacher</button></div>
+  </footer>
+</div>
+
+<!-- TEACHER VIEW -->
+<div class="wrap" id="teacherView">
   <header class="masthead">
     <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
       <rect x="6" y="20" width="36" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
@@ -244,7 +221,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     </svg>
     <div>
       <h1>Classroom Secret Santa</h1>
-      <p>Add your students, draw the names, then pass this device around the room. Everyone sees only the person they are buying for.</p>
+      <p>Add your students and draw the names. Then pass this device around the room, or give everyone a code and let them open their own name on their phone.</p>
     </div>
   </header>
 
@@ -256,7 +233,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
       <span class="num">2</span><span class="lab">Draw<span class="sub" id="tab2sub">Not drawn</span></span>
     </button>
     <button class="step" id="tab3" role="tab" aria-selected="false" aria-controls="panel3" data-step="3">
-      <span class="num">3</span><span class="lab">Reveal<span class="sub" id="tab3sub">Waiting on the draw</span></span>
+      <span class="num">3</span><span class="lab">Hand out<span class="sub" id="tab3sub">Waiting on the draw</span></span>
     </button>
   </nav>
 
@@ -270,9 +247,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
           <label for="nameInput">Add a student</label>
           <input type="text" id="nameInput" placeholder="e.g. Aziza" autocomplete="off" spellcheck="false">
         </div>
-        <div style="display:flex;align-items:flex-end">
-          <button class="btn btn-primary" id="addBtn" type="button">Add</button>
-        </div>
+        <div style="display:flex;align-items:flex-end"><button class="btn btn-primary" id="addBtn" type="button">Add</button></div>
       </div>
       <p class="hint">Use the name each student will recognise on screen. Two students with the same first name need something to tell them apart, like <em>Ali K.</em> and <em>Ali T.</em></p>
 
@@ -280,9 +255,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
         <summary>Paste a list instead</summary>
         <label for="pasteBox">One name per line, or separated by commas</label>
         <textarea id="pasteBox" placeholder="Aziza&#10;Bekzod&#10;Dilnoza&#10;Eldor"></textarea>
-        <div class="row" style="margin-top:10px">
-          <button class="btn btn-primary" id="pasteBtn" type="button">Add these names</button>
-        </div>
+        <div class="row" style="margin-top:10px"><button class="btn btn-primary" id="pasteBtn" type="button">Add these names</button></div>
       </details>
 
       <div class="divider"></div>
@@ -298,7 +271,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     </div>
 
     <div class="card" id="rulesCard">
-      <h2>Keep two students apart <span style="font-family:var(--body);font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Optional</span></h2>
+      <h2>Keep two students apart <span class="tag">Optional</span></h2>
       <p class="lede">Best friends, siblings, or desk partners you would rather not pair. Each rule works both ways.</p>
       <div class="row">
         <div class="grow"><label for="ruleA">Student</label><select id="ruleA"></select></div>
@@ -346,10 +319,42 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
   <!-- STEP 3 -->
   <section class="panel" id="panel3" role="tabpanel" aria-labelledby="tab3" hidden>
     <div class="card">
-      <h2>Tap your own name</h2>
+      <h2>On this device</h2>
       <p class="lede" id="revealLede">Pass the device to one student at a time. Each name can be opened once, then it locks.</p>
       <div class="progress-bar"><i id="progFill" style="width:0%"></i></div>
       <div class="name-grid" id="nameGrid"></div>
+    </div>
+
+    <div class="card" id="phoneCard">
+      <h2>On their own phones <span class="tag">Optional</span></h2>
+      <p class="lede">Give every student a private code, then share this page's link with the class. Each student opens only their own name, from anywhere.</p>
+
+      <div id="phoneOff">
+        <button class="btn btn-primary btn-big" id="phoneOn" type="button">Create codes and put them on the link</button>
+        <p class="hint">Each student's person is locked with their own code on this device before anything is shared. Without the code it cannot be read, not even from the page's source.</p>
+        <div class="notice bad" id="phoneErr" hidden></div>
+      </div>
+
+      <div id="phoneLive" hidden>
+        <div class="notice ok" id="phoneStatus">Phone mode is live on this page's link.</div>
+        <div class="notice bad" id="phoneStale" hidden>The names changed after these codes went out. Create codes again so students see the new draw.</div>
+        <ol style="color:var(--muted);font-size:14.5px;padding-left:20px;margin:16px 0 0">
+          <li>Share this page's link with the class.</li>
+          <li>Give each student their own code, privately.</li>
+          <li>They tap their name, type the code, and see their person.</li>
+        </ol>
+        <div class="divider"></div>
+        <label for="shareLink">Link to this page <span style="text-transform:none;font-weight:400">(paste it here to include it when you copy)</span></label>
+        <input type="url" id="shareLink" placeholder="https://claude.ai/artifact/..." autocomplete="off">
+        <ul class="code-list" id="codeList"></ul>
+        <div class="row" style="margin-top:14px">
+          <button class="btn btn-primary" id="copyCodes" type="button">Copy the codes</button>
+          <button class="btn" id="copyMsgs" type="button">Copy a message per student</button>
+          <button class="btn btn-quiet" id="phoneOffBtn" type="button">Turn phone mode off</button>
+        </div>
+        <p class="hint" id="phoneCopyMsg" hidden></p>
+        <p class="hint">Keep this list somewhere safe. If you clear this browser, the codes are gone and you will need to create new ones.</p>
+      </div>
     </div>
 
     <div class="card">
@@ -370,7 +375,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     <button class="btn" id="backDraw" type="button">Back to the draw</button>
   </section>
 
-  <footer>Names and pairings stay in this browser on this device. Nothing is sent anywhere.</footer>
+  <footer>Names and pairings stay in this browser on this device. Only the locked codes are ever shared.</footer>
 </div>
 
 <div class="overlay" id="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -378,26 +383,34 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
 </div>
 <canvas id="confetti" hidden></canvas>
 
+<script id="bundle" type="application/json">{"v":1,"budget":"","date":"","items":[]}</script>
+
 <script>
 (function(){
   "use strict";
+
+  /* The page's own source, captured before anything renders, so phone mode can
+     republish this exact document with a new locked bundle inside it. */
+  var PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+
   var KEY = "classroom-secret-santa-v1";
-  var state = { names:[], rules:[], pairs:null, revealed:[], budget:"", date:"", step:1 };
+  var ME_KEY = "classroom-secret-santa-me-v1";
+  var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  var state = { names:[], rules:[], pairs:null, revealed:[], budget:"", date:"", step:1,
+                drawId:"", codes:null, phoneDrawId:"", shareLink:"" };
+  var bundle = { v:1, budget:"", date:"", items:[] };
+  var svName = "";
 
   /* ---------- storage ---------- */
-  function save(){
-    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
-  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
   function load(){
-    try{
-      var raw = localStorage.getItem(KEY);
-      if(!raw) return null;
-      var d = JSON.parse(raw);
-      return d && typeof d === "object" ? d : null;
-    }catch(e){ return null; }
+    try{ var raw = localStorage.getItem(KEY); if(!raw) return null;
+         var d = JSON.parse(raw); return d && typeof d === "object" ? d : null; }
+    catch(e){ return null; }
   }
   function adopt(d){
-    if(!d || typeof d !== "object") return;
+    if(!d || typeof d !== "object") d = {};
     state.names    = Array.isArray(d.names) ? d.names.filter(function(n){return typeof n==="string";}) : [];
     state.rules    = Array.isArray(d.rules) ? d.rules.filter(function(r){return Array.isArray(r)&&r.length===2;}) : [];
     state.pairs    = Array.isArray(d.pairs) ? d.pairs.filter(function(p){return p&&typeof p.g==="string"&&typeof p.r==="string";}) : null;
@@ -406,6 +419,23 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     state.budget   = typeof d.budget === "string" ? d.budget : "";
     state.date     = typeof d.date === "string" ? d.date : "";
     state.step     = (d.step === 2 || d.step === 3) ? d.step : 1;
+    state.drawId   = typeof d.drawId === "string" ? d.drawId : "";
+    state.codes    = (d.codes && typeof d.codes === "object" && !Array.isArray(d.codes)) ? d.codes : null;
+    state.phoneDrawId = typeof d.phoneDrawId === "string" ? d.phoneDrawId : "";
+    state.shareLink   = typeof d.shareLink === "string" ? d.shareLink : "";
+  }
+  function readBundle(){
+    try{
+      var tag = document.getElementById("bundle");
+      var d = JSON.parse(tag.textContent || "{}");
+      if(!d || !Array.isArray(d.items)) return { v:1, budget:"", date:"", items:[] };
+      d.items = d.items.filter(function(it){
+        return it && typeof it.n === "string" && typeof it.s === "string" && typeof it.i === "string" && typeof it.c === "string";
+      });
+      if(typeof d.budget !== "string") d.budget = "";
+      if(typeof d.date !== "string") d.date = "";
+      return d;
+    }catch(e){ return { v:1, budget:"", date:"", items:[] }; }
   }
 
   /* ---------- helpers ---------- */
@@ -413,45 +443,80 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
   function tidy(s){ return String(s).replace(/\s+/g," ").trim(); }
   function same(a,b){ return a.toLocaleLowerCase() === b.toLocaleLowerCase(); }
   function has(name){ return state.names.some(function(n){ return same(n,name); }); }
-  function rnd(n){
-    if(window.crypto && window.crypto.getRandomValues){
-      var a = new Uint32Array(1);
-      window.crypto.getRandomValues(a);
-      return a[0] % n;
-    }
-    return Math.floor(Math.random()*n);
-  }
-  function shuffle(a){
-    for(var i=a.length-1;i>0;i--){ var j=rnd(i+1), t=a[i]; a[i]=a[j]; a[j]=t; }
+  function bytes(n){
+    var a = new Uint8Array(n);
+    if(window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+    else for(var i=0;i<n;i++) a[i] = Math.floor(Math.random()*256);
     return a;
   }
+  function rnd(n){
+    var b = bytes(4);
+    var v = (((b[0]<<24)>>>0) + (b[1]<<16) + (b[2]<<8) + b[3]) >>> 0;
+    return v % n;
+  }
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=rnd(i+1), t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+  function makeCode(){
+    var b = bytes(6), out = "";
+    for(var i=0;i<6;i++) out += ALPHABET.charAt(b[i] % ALPHABET.length);
+    return out;
+  }
+  function prettyCode(c){ return c ? c.slice(0,3) + "-" + c.slice(3) : ""; }
+  function cleanCode(s){ return String(s).toUpperCase().replace(/[^A-Z0-9]/g,""); }
   function prettyDate(iso){
     if(!iso) return "";
-    var p = iso.split("-");
-    if(p.length !== 3) return iso;
+    var p = iso.split("-"); if(p.length !== 3) return iso;
     var d = new Date(Number(p[0]), Number(p[1])-1, Number(p[2]));
     if(isNaN(d.getTime())) return iso;
     try{ return d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"}); }
     catch(e){ return iso; }
   }
+  function b64(u8){
+    var s = ""; for(var i=0;i<u8.length;i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function unb64(str){
+    var s = atob(str), u = new Uint8Array(s.length);
+    for(var i=0;i<s.length;i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+
+  /* ---------- locking a name to a code ---------- */
+  function subtle(){
+    return (window.crypto && window.crypto.subtle) ? window.crypto.subtle : null;
+  }
+  function deriveKey(code, salt){
+    var sub = subtle();
+    return sub.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"])
+      .then(function(base){
+        return sub.deriveKey({ name:"PBKDF2", salt:salt, iterations:150000, hash:"SHA-256" },
+                             base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
+      });
+  }
+  function seal(code, text){
+    var salt = bytes(16), iv = bytes(12);
+    return deriveKey(code, salt).then(function(key){
+      return subtle().encrypt({ name:"AES-GCM", iv:iv }, key, new TextEncoder().encode(text));
+    }).then(function(ct){
+      return { s:b64(salt), i:b64(iv), c:b64(new Uint8Array(ct)) };
+    });
+  }
+  function unseal(code, rec){
+    return deriveKey(code, unb64(rec.s)).then(function(key){
+      return subtle().decrypt({ name:"AES-GCM", iv:unb64(rec.i) }, key, unb64(rec.c));
+    }).then(function(pt){ return new TextDecoder().decode(new Uint8Array(pt)); });
+  }
 
   /* ---------- the draw ---------- */
   function drawNames(names, rules){
     var banned = {};
-    rules.forEach(function(r){
-      banned[r[0]+"\u0000"+r[1]] = true;
-      banned[r[1]+"\u0000"+r[0]] = true;
-    });
+    rules.forEach(function(r){ banned[r[0]+"\u0000"+r[1]] = true; banned[r[1]+"\u0000"+r[0]] = true; });
     for(var attempt=0; attempt<6000; attempt++){
-      var ring = shuffle(names.slice());
-      var ok = true;
+      var ring = shuffle(names.slice()), ok = true;
       for(var i=0;i<ring.length;i++){
         var g = ring[i], r = ring[(i+1)%ring.length];
         if(g === r || banned[g+"\u0000"+r]){ ok = false; break; }
       }
-      if(ok){
-        return ring.map(function(g,i){ return { g:g, r:ring[(i+1)%ring.length] }; });
-      }
+      if(ok) return ring.map(function(g,i){ return { g:g, r:ring[(i+1)%ring.length] }; });
     }
     return null;
   }
@@ -461,7 +526,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     return null;
   }
 
-  /* ---------- rendering ---------- */
+  /* ---------- teacher rendering ---------- */
   function renderRoster(){
     var ul = $("roster"); ul.textContent = "";
     state.names.forEach(function(name){
@@ -481,16 +546,12 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
   }
 
   function renderRuleControls(){
-    var card = $("rulesCard");
-    card.hidden = state.names.length < 3;
+    $("rulesCard").hidden = state.names.length < 3;
     var a = $("ruleA"), b = $("ruleB");
     [a,b].forEach(function(sel){
-      var keep = sel.value;
-      sel.textContent = "";
+      var keep = sel.value; sel.textContent = "";
       state.names.forEach(function(name){
-        var o = document.createElement("option");
-        o.value = name; o.textContent = name;
-        sel.appendChild(o);
+        var o = document.createElement("option"); o.value = name; o.textContent = name; sel.appendChild(o);
       });
       if(keep && has(keep)) sel.value = keep;
     });
@@ -499,13 +560,10 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     var ul = $("rulesList"); ul.textContent = "";
     state.rules.forEach(function(rule, idx){
       var li = document.createElement("li");
-      var s = document.createElement("span");
-      s.textContent = rule[0] + "  and  " + rule[1];
+      var s = document.createElement("span"); s.textContent = rule[0] + "  and  " + rule[1];
       var btn = document.createElement("button");
       btn.type = "button"; btn.className = "btn btn-quiet"; btn.textContent = "Remove";
-      btn.addEventListener("click", function(){
-        state.rules.splice(idx,1); save(); render();
-      });
+      btn.addEventListener("click", function(){ state.rules.splice(idx,1); save(); render(); });
       li.appendChild(s); li.appendChild(btn); ul.appendChild(li);
     });
   }
@@ -527,8 +585,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     var grid = $("nameGrid"); grid.textContent = "";
     if(!state.pairs){
       var p = document.createElement("p");
-      p.className = "hint";
-      p.textContent = "Draw the names first.";
+      p.className = "hint"; p.textContent = "Draw the names first.";
       grid.appendChild(p);
       $("progFill").style.width = "0%";
       $("tab3sub").textContent = "Waiting on the draw";
@@ -539,16 +596,12 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
       var opened = state.revealed.indexOf(name) !== -1;
       if(opened) done++;
       var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "name-btn" + (opened ? " done" : "");
-      var nm = document.createElement("span");
-      nm.className = "nm"; nm.textContent = name;
+      btn.type = "button"; btn.className = "name-btn" + (opened ? " done" : "");
+      var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = name;
       btn.appendChild(nm);
       if(opened){
-        var t = document.createElement("span");
-        t.className = "tick"; t.textContent = "\u2713";
-        t.setAttribute("aria-label","already opened");
-        btn.appendChild(t);
+        var t = document.createElement("span"); t.className = "tick"; t.textContent = "\u2713";
+        t.setAttribute("aria-label","already opened"); btn.appendChild(t);
       }
       btn.addEventListener("click", function(){ openFor(name, opened); });
       grid.appendChild(btn);
@@ -556,7 +609,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     var pct = state.names.length ? Math.round(done/state.names.length*100) : 0;
     $("progFill").style.width = pct + "%";
     $("revealLede").textContent = done === state.names.length
-      ? "Everyone has opened their name. Happy gifting!"
+      ? "Everyone has opened their name on this device."
       : "Pass the device to one student at a time. " + done + " of " + state.names.length + " have opened their name.";
     $("tab3sub").textContent = done + " of " + state.names.length + " opened";
 
@@ -570,16 +623,31 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     });
   }
 
+  function renderPhone(){
+    var live = !!(state.codes && Object.keys(state.codes).length);
+    $("phoneCard").hidden = !state.pairs;
+    $("phoneOff").hidden = live;
+    $("phoneLive").hidden = !live;
+    if(!live) return;
+    $("phoneStale").hidden = (state.phoneDrawId === state.drawId);
+    $("shareLink").value = state.shareLink;
+    var ul = $("codeList"); ul.textContent = "";
+    state.names.forEach(function(name){
+      var code = state.codes[name];
+      if(!code) return;
+      var li = document.createElement("li");
+      var who = document.createElement("span"); who.className = "who"; who.textContent = name;
+      var cd = document.createElement("span"); cd.className = "cd"; cd.textContent = prettyCode(code);
+      li.appendChild(who); li.appendChild(cd); ul.appendChild(li);
+    });
+  }
+
   function render(){
-    renderRoster();
-    renderRuleControls();
-    renderDraw();
-    renderReveal();
+    renderRoster(); renderRuleControls(); renderDraw(); renderReveal(); renderPhone();
     [1,2,3].forEach(function(i){
-      var tab = $("tab"+i), panel = $("panel"+i);
       var on = state.step === i;
-      tab.setAttribute("aria-selected", on ? "true" : "false");
-      panel.hidden = !on;
+      $("tab"+i).setAttribute("aria-selected", on ? "true" : "false");
+      $("panel"+i).hidden = !on;
     });
     $("tab2").disabled = state.names.length < 3;
     $("tab3").disabled = !state.pairs;
@@ -590,7 +658,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     if(step === 2 && state.names.length < 3) return;
     if(step === 3 && !state.pairs) return;
     state.step = step; save(); render();
-    window.scrollTo({top:0, behavior:"smooth"});
+    window.scrollTo({ top:0, behavior:"smooth" });
   }
 
   /* ---------- roster actions ---------- */
@@ -605,20 +673,17 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
   function removeName(name){
     state.names = state.names.filter(function(n){ return n !== name; });
     state.rules = state.rules.filter(function(r){ return r[0] !== name && r[1] !== name; });
-    clearDraw();
-    save(); render();
+    clearDraw(); save(); render();
   }
   function clearDraw(){
-    state.pairs = null;
-    state.revealed = [];
+    state.pairs = null; state.revealed = []; state.drawId = "";
     if(state.step === 3) state.step = 2;
   }
 
   /* ---------- overlay ---------- */
   var overlay = $("overlay"), sheet = $("sheet"), lastFocus = null;
   function closeSheet(){
-    overlay.hidden = true;
-    sheet.textContent = "";
+    overlay.hidden = true; sheet.textContent = "";
     if(lastFocus && lastFocus.focus) lastFocus.focus();
   }
   function el(tag, cls, text){
@@ -629,50 +694,60 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
   }
   function showSheet(build){
     lastFocus = document.activeElement;
-    sheet.textContent = "";
-    build(sheet);
-    overlay.hidden = false;
+    sheet.textContent = ""; build(sheet); overlay.hidden = false;
     var first = sheet.querySelector("button");
     if(first) first.focus();
+  }
+  function metaRow(budget, date){
+    if(!budget && !date) return null;
+    var m = el("div","meta");
+    if(budget){
+      var b1 = el("span"); b1.appendChild(document.createTextNode("Spend up to "));
+      b1.appendChild(el("b", null, budget)); m.appendChild(b1);
+    }
+    if(date){
+      var b2 = el("span"); b2.appendChild(document.createTextNode("Bring it on "));
+      b2.appendChild(el("b", null, prettyDate(date))); m.appendChild(b2);
+    }
+    return m;
   }
 
   function openFor(name, alreadyOpened){
     if(alreadyOpened){
       showSheet(function(s){
         s.appendChild(el("div","eyebrow","Already opened"));
-        var h = el("h3", null, name + " has already seen their name");
-        h.id = "sheetTitle"; s.appendChild(h);
+        var h = el("h3", null, name + " has already seen their name"); h.id = "sheetTitle"; s.appendChild(h);
         s.appendChild(el("p", null, "Ask your teacher to unlock it if you need to look again."));
         var a = el("div","actions");
-        var ok = el("button","btn btn-primary","Back");
-        ok.type = "button"; ok.addEventListener("click", closeSheet);
-        a.appendChild(ok); s.appendChild(a);
+        var ok = el("button","btn btn-primary","Back"); ok.type = "button";
+        ok.addEventListener("click", closeSheet); a.appendChild(ok); s.appendChild(a);
       });
       return;
     }
     showSheet(function(s){
       s.appendChild(el("div","eyebrow","Step 1 of 2"));
-      var h = el("h3", null, "Is this you, " + name + "?");
-      h.id = "sheetTitle"; s.appendChild(h);
+      var h = el("h3", null, "Is this you, " + name + "?"); h.id = "sheetTitle"; s.appendChild(h);
       s.appendChild(el("p", null, "Check that nobody else can see the screen before you open it."));
       var a = el("div","actions");
-      var no = el("button","btn","Not me");
-      no.type = "button"; no.addEventListener("click", closeSheet);
-      var yes = el("button","btn btn-primary","Yes, that's me");
-      yes.type = "button"; yes.addEventListener("click", function(){ coverFor(name); });
+      var no = el("button","btn","Not me"); no.type = "button"; no.addEventListener("click", closeSheet);
+      var yes = el("button","btn btn-primary","Yes, that's me"); yes.type = "button";
+      yes.addEventListener("click", function(){ coverFor(name); });
       a.appendChild(no); a.appendChild(yes); s.appendChild(a);
     });
+  }
+
+  function giftSvg(){
+    return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="21" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M5 21h38v7H5z" fill="currentColor"/><path d="M24 21v21" stroke="currentColor" stroke-width="3"/><path d="M24 21c-7 0-11-3-11-7s7-3 11 7c4-10 11-11 11-7s-4 7-11 7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>';
   }
 
   function coverFor(name){
     showSheet(function(s){
       s.appendChild(el("div","eyebrow","Step 2 of 2"));
-      var h = el("h3", null, "Ready, " + name + "?");
-      h.id = "sheetTitle"; s.appendChild(h);
+      var h = el("h3", null, "Ready, " + name + "?"); h.id = "sheetTitle"; s.appendChild(h);
       s.appendChild(el("p", null, "Tap the box to see who you are buying a gift for."));
       var cover = document.createElement("button");
       cover.type = "button"; cover.className = "cover";
-      cover.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="21" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M5 21h38v7H5z" fill="currentColor"/><path d="M24 21v21" stroke="currentColor" stroke-width="3"/><path d="M24 21c-7 0-11-3-11-7s7-3 11 7c4-10 11-11 11-7s-4 7-11 7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>';
+      cover.innerHTML = giftSvg();
       cover.appendChild(el("span", null, "Tap to open"));
       cover.addEventListener("click", function(){ revealFor(name); });
       s.appendChild(cover);
@@ -686,24 +761,12 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     save();
     showSheet(function(s){
       s.appendChild(el("div","eyebrow", name + ", you are the Secret Santa for"));
-      var g = el("div","giftee reveal-pop", target);
-      g.id = "sheetTitle"; s.appendChild(g);
-      if(state.budget || state.date){
-        var m = el("div","meta");
-        if(state.budget){
-          var b1 = el("span"); b1.appendChild(document.createTextNode("Spend up to "));
-          b1.appendChild(el("b", null, state.budget)); m.appendChild(b1);
-        }
-        if(state.date){
-          var b2 = el("span"); b2.appendChild(document.createTextNode("Bring it on "));
-          b2.appendChild(el("b", null, prettyDate(state.date))); m.appendChild(b2);
-        }
-        s.appendChild(m);
-      }
+      var g = el("div","giftee reveal-pop", target); g.id = "sheetTitle"; s.appendChild(g);
+      var m = metaRow(state.budget, state.date);
+      if(m) s.appendChild(m);
       s.appendChild(el("p", null, "Keep it secret. Tap Done and hand the device to the next person."));
       var a = el("div","actions");
-      var done = el("button","btn btn-primary","Done \u2014 hide it");
-      done.type = "button";
+      var done = el("button","btn btn-primary","Done \u2014 hide it"); done.type = "button";
       done.addEventListener("click", function(){ closeSheet(); render(); });
       a.appendChild(done); s.appendChild(a);
     });
@@ -717,77 +780,205 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     var ctx = cv.getContext && cv.getContext("2d");
     if(!ctx) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var W = cv.clientWidth || window.innerWidth, H = cv.clientHeight || window.innerHeight;
+    var W = window.innerWidth, H = window.innerHeight;
     cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
     cv.hidden = false;
     var colors = ["#b02a33","#1f6b4f","#a8792c","#e8757b","#58c398"];
     var bits = [];
     for(var i=0;i<90;i++){
-      bits.push({
-        x: W/2 + (Math.random()-0.5)*W*0.5,
-        y: H*0.42 + (Math.random()-0.5)*40,
-        vx:(Math.random()-0.5)*7,
-        vy:-(3+Math.random()*8),
-        s: 4+Math.random()*6,
-        rot: Math.random()*Math.PI,
-        vr:(Math.random()-0.5)*0.3,
-        c: colors[Math.floor(Math.random()*colors.length)]
-      });
+      bits.push({ x: W/2 + (Math.random()-0.5)*W*0.5, y: H*0.42 + (Math.random()-0.5)*40,
+                  vx:(Math.random()-0.5)*7, vy:-(3+Math.random()*8), s: 4+Math.random()*6,
+                  rot: Math.random()*Math.PI, vr:(Math.random()-0.5)*0.3,
+                  c: colors[Math.floor(Math.random()*colors.length)] });
     }
     var frames = 0;
     function tick(){
-      frames++;
-      ctx.clearRect(0,0,W,H);
+      frames++; ctx.clearRect(0,0,W,H);
       for(var i=0;i<bits.length;i++){
         var b = bits[i];
         b.vy += 0.22; b.x += b.vx; b.y += b.vy; b.rot += b.vr;
-        ctx.save();
-        ctx.translate(b.x,b.y); ctx.rotate(b.rot);
-        ctx.fillStyle = b.c;
-        ctx.globalAlpha = Math.max(0, 1 - frames/110);
-        ctx.fillRect(-b.s/2,-b.s/2,b.s,b.s*0.6);
-        ctx.restore();
+        ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.rot);
+        ctx.fillStyle = b.c; ctx.globalAlpha = Math.max(0, 1 - frames/110);
+        ctx.fillRect(-b.s/2,-b.s/2,b.s,b.s*0.6); ctx.restore();
       }
-      if(frames < 110){ requestAnimationFrame(tick); }
+      if(frames < 110) requestAnimationFrame(tick);
       else { ctx.clearRect(0,0,W,H); cv.hidden = true; }
     }
     requestAnimationFrame(tick);
   }
 
+  /* ---------- phone mode ---------- */
+  function buildDoc(nextBundle){
+    var json = JSON.stringify(nextBundle).replace(/</g,"\\u003c");
+    var re = /<script[^>]*id="bundle"[^>]*>[\s\S]*?<\/script>/;
+    if(!re.test(PRISTINE)) return null;
+    return PRISTINE.replace(re, '<script id="bundle" type="application/json">' + json + '<\/script>');
+  }
+
+  function turnPhoneOn(){
+    var err = $("phoneErr"); err.hidden = true;
+    if(!state.pairs) return;
+    if(!subtle()){
+      err.textContent = "This browser cannot lock the codes. Try Chrome, Safari or Firefox on a normal https page.";
+      err.hidden = false; return;
+    }
+    var btn = $("phoneOn");
+    btn.disabled = true; btn.textContent = "Locking each name\u2026";
+
+    var codes = {};
+    state.names.forEach(function(n){ codes[n] = makeCode(); });
+    var jobs = state.pairs.map(function(p){
+      return seal(codes[p.g], p.r).then(function(rec){
+        return { n:p.g, s:rec.s, i:rec.i, c:rec.c };
+      });
+    });
+
+    Promise.all(jobs).then(function(items){
+      var next = { v:1, budget:state.budget, date:state.date, items:items };
+      var html = buildDoc(next);
+      if(!html) throw new Error("template");
+      return Promise.resolve(window.claude && window.claude.use ? window.claude.use("artifact") : null)
+        .then(function(art){
+          if(!art || !art.publish) throw new Error("no-artifact");
+          state.codes = codes; state.phoneDrawId = state.drawId; save();
+          return art.publish(html);
+        });
+    }).then(function(){
+      render();
+    }).catch(function(e){
+      var m = String(e && e.message || e);
+      state.codes = null; state.phoneDrawId = ""; save();
+      if(m.indexOf("no-artifact") !== -1){
+        err.textContent = "Phone mode needs this page open on its own Claude page, signed in as its owner. Open the artifact from Claude and try again.";
+      }else if(m.indexOf("template") !== -1){
+        err.textContent = "Could not rebuild the page. Reload it and try again.";
+      }else if(m.toLowerCase().indexOf("conflict") !== -1){
+        err.textContent = "Someone else saved this page at the same moment. Reload it and try again.";
+      }else{
+        err.textContent = "Could not put the codes on the link: " + m;
+      }
+      err.hidden = false;
+      btn.disabled = false; btn.textContent = "Create codes and put them on the link";
+      render();
+    });
+  }
+
+  function turnPhoneOff(){
+    var html = buildDoc({ v:1, budget:"", date:"", items:[] });
+    Promise.resolve(window.claude && window.claude.use ? window.claude.use("artifact") : null)
+      .then(function(art){
+        state.codes = null; state.phoneDrawId = ""; save(); render();
+        if(art && art.publish && html) return art.publish(html);
+      }).catch(function(){ render(); });
+  }
+
+  function copyText(text, target){
+    target.hidden = false;
+    try{
+      navigator.clipboard.writeText(text).then(function(){
+        target.textContent = "Copied.";
+      }, function(){ target.textContent = "Your browser blocked the copy. Select the list and copy it by hand."; });
+    }catch(e){
+      target.textContent = "Your browser blocked the copy. Select the list and copy it by hand.";
+    }
+  }
+
+  /* ---------- student view ---------- */
+  function rememberMe(name, code){
+    try{ localStorage.setItem(ME_KEY, JSON.stringify({ n:name, c:code })); }catch(e){}
+  }
+  function recallMe(){
+    try{
+      var d = JSON.parse(localStorage.getItem(ME_KEY) || "null");
+      return (d && typeof d.n === "string" && typeof d.c === "string") ? d : null;
+    }catch(e){ return null; }
+  }
+  function svShow(which){
+    $("svPick").hidden = which !== "pick";
+    $("svCode").hidden = which !== "code";
+    $("svResult").hidden = which !== "result";
+    $("svIntro").hidden = which === "result";
+  }
+  function svRenderGrid(){
+    var grid = $("svGrid"); grid.textContent = "";
+    var sorted = bundle.items.slice().sort(function(a,b){ return a.n.localeCompare(b.n); });
+    sorted.forEach(function(it){
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "name-btn";
+      var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = it.n;
+      btn.appendChild(nm);
+      btn.addEventListener("click", function(){ svPick(it.n); });
+      grid.appendChild(btn);
+    });
+  }
+  function svPick(name){
+    svName = name;
+    $("svGreet").textContent = "Hello, " + name;
+    $("svErr").hidden = true;
+    var me = recallMe();
+    $("svInput").value = (me && me.n === name) ? prettyCode(me.c) : "";
+    svShow("code");
+    $("svInput").focus();
+  }
+  function svOpen(){
+    var err = $("svErr"); err.hidden = true;
+    var code = cleanCode($("svInput").value);
+    if(code.length < 4){
+      err.textContent = "Type the whole code your teacher gave you."; err.hidden = false; return;
+    }
+    var rec = null;
+    for(var i=0;i<bundle.items.length;i++){ if(bundle.items[i].n === svName){ rec = bundle.items[i]; break; } }
+    if(!rec){ err.textContent = "That name is no longer in the draw."; err.hidden = false; return; }
+    if(!subtle()){ err.textContent = "This browser cannot open the code. Try another browser."; err.hidden = false; return; }
+
+    var btn = $("svOpen");
+    btn.disabled = true; btn.textContent = "Checking\u2026";
+    unseal(code, rec).then(function(target){
+      rememberMe(svName, code);
+      $("svResultEyebrow").textContent = svName + ", you are the Secret Santa for";
+      $("svGiftee").textContent = target;
+      var meta = $("svMeta"); meta.textContent = "";
+      var m = metaRow(bundle.budget, bundle.date);
+      if(m){ while(m.firstChild) meta.appendChild(m.firstChild); }
+      svShow("result");
+      window.scrollTo({ top:0, behavior:"smooth" });
+      confetti();
+    }).catch(function(){
+      err.textContent = "That code does not match " + svName + ". Check it and try again.";
+      err.hidden = false;
+    }).then(function(){
+      btn.disabled = false; btn.textContent = "Open my name";
+    });
+  }
+
   /* ---------- wiring ---------- */
-  function wire(){
+  function wireTeacher(){
     $("addBtn").addEventListener("click", function(){
       if(addName($("nameInput").value)){ clearDraw(); save(); render(); }
-      $("nameInput").value = "";
-      $("nameInput").focus();
+      $("nameInput").value = ""; $("nameInput").focus();
     });
     $("nameInput").addEventListener("keydown", function(e){
       if(e.key === "Enter"){ e.preventDefault(); $("addBtn").click(); }
     });
     $("pasteBtn").addEventListener("click", function(){
-      var parts = $("pasteBox").value.split(/[\n,;\t]+/);
       var added = 0;
-      parts.forEach(function(p){ if(addName(p)) added++; });
+      $("pasteBox").value.split(/[\n,;\t]+/).forEach(function(p){ if(addName(p)) added++; });
       if(added){ clearDraw(); save(); render(); }
-      $("pasteBox").value = "";
-      $("pasteWrap").open = false;
+      $("pasteBox").value = ""; $("pasteWrap").open = false;
     });
     $("sampleBtn").addEventListener("click", function(){
       ["Aziza","Bekzod","Dilnoza","Eldor","Gulnora","Jasur"].forEach(addName);
       clearDraw(); save(); render();
     });
     $("clearNames").addEventListener("click", function(){
-      state.names = []; state.rules = []; clearDraw();
-      state.step = 1; save(); render();
+      state.names = []; state.rules = []; clearDraw(); state.step = 1; save(); render();
     });
     $("addRule").addEventListener("click", function(){
       var a = $("ruleA").value, b = $("ruleB").value, msg = $("ruleMsg");
       msg.hidden = true;
       if(!a || !b) return;
       if(a === b){ msg.textContent = "Pick two different students."; msg.hidden = false; return; }
-      var dupe = state.rules.some(function(r){
-        return (r[0]===a&&r[1]===b) || (r[0]===b&&r[1]===a);
-      });
+      var dupe = state.rules.some(function(r){ return (r[0]===a&&r[1]===b) || (r[0]===b&&r[1]===a); });
       if(dupe){ msg.textContent = "That rule is already on the list."; msg.hidden = false; return; }
       state.rules.push([a,b]); clearDraw(); save(); render();
     });
@@ -795,9 +986,7 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
     $("backNames").addEventListener("click", function(){ go(1); });
     $("toReveal").addEventListener("click", function(){ go(3); });
     $("backDraw").addEventListener("click", function(){ go(2); });
-    [1,2,3].forEach(function(i){
-      $("tab"+i).addEventListener("click", function(){ go(i); });
-    });
+    [1,2,3].forEach(function(i){ $("tab"+i).addEventListener("click", function(){ go(i); }); });
     $("budget").addEventListener("input", function(){ state.budget = $("budget").value; save(); });
     $("exchange").addEventListener("change", function(){ state.date = $("exchange").value; save(); });
 
@@ -807,71 +996,93 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
       var result = drawNames(state.names, state.rules);
       if(!result){
         msg.textContent = "Those rules cannot all be kept with this many students. Remove a rule and draw again.";
-        msg.hidden = false;
-        return;
+        msg.hidden = false; return;
       }
-      state.pairs = result;
-      state.revealed = [];
-      save(); render();
-      go(3);
+      state.pairs = result; state.revealed = [];
+      state.drawId = b64(bytes(8));
+      save(); render(); go(3);
+    });
+
+    $("phoneOn").addEventListener("click", turnPhoneOn);
+    $("phoneOffBtn").addEventListener("click", turnPhoneOff);
+    $("shareLink").addEventListener("input", function(){ state.shareLink = $("shareLink").value.trim(); save(); });
+    $("copyCodes").addEventListener("click", function(){
+      if(!state.codes) return;
+      var lines = state.names.filter(function(n){ return state.codes[n]; })
+        .map(function(n){ return n + " \u2014 " + prettyCode(state.codes[n]); });
+      if(state.shareLink) lines.unshift("Secret Santa: " + state.shareLink, "");
+      copyText(lines.join("\n"), $("phoneCopyMsg"));
+    });
+    $("copyMsgs").addEventListener("click", function(){
+      if(!state.codes) return;
+      var link = state.shareLink || "[paste the link above]";
+      var lines = state.names.filter(function(n){ return state.codes[n]; }).map(function(n){
+        return "To " + n + ": Open " + link + ", tap your name, and type your Secret Santa code " +
+               prettyCode(state.codes[n]) + ". Keep it to yourself!";
+      });
+      copyText(lines.join("\n\n"), $("phoneCopyMsg"));
     });
 
     $("showPairs").addEventListener("click", function(){
-      var ul = $("pairList");
-      ul.hidden = !ul.hidden;
+      var ul = $("pairList"); ul.hidden = !ul.hidden;
       $("showPairs").textContent = ul.hidden ? "Show every pairing" : "Hide the pairings";
     });
     $("copyPairs").addEventListener("click", function(){
       if(!state.pairs) return;
-      var text = state.pairs.map(function(p){ return p.g + " buys for " + p.r; }).join("\n");
-      var msg = $("copyMsg");
-      try{
-        navigator.clipboard.writeText(text).then(function(){
-          msg.textContent = "Copied " + state.pairs.length + " pairings.";
-          msg.hidden = false;
-        }, function(){
-          msg.textContent = "Could not copy. Use Show every pairing and select the list by hand.";
-          msg.hidden = false;
-        });
-      }catch(e){
-        msg.textContent = "Could not copy. Use Show every pairing and select the list by hand.";
-        msg.hidden = false;
-      }
+      copyText(state.pairs.map(function(p){ return p.g + " buys for " + p.r; }).join("\n"), $("copyMsg"));
     });
-    $("resetReveals").addEventListener("click", function(){
-      state.revealed = []; save(); render();
-    });
+    $("resetReveals").addEventListener("click", function(){ state.revealed = []; save(); render(); });
     $("startOver").addEventListener("click", function(){
       showSheet(function(s){
         s.appendChild(el("div","eyebrow","Start over"));
-        var h = el("h3", null, "Clear the names and the draw?");
-        h.id = "sheetTitle"; s.appendChild(h);
-        s.appendChild(el("p", null, "Everything on this page goes back to empty. This cannot be undone."));
+        var h = el("h3", null, "Clear the names and the draw?"); h.id = "sheetTitle"; s.appendChild(h);
+        s.appendChild(el("p", null, "Everything on this page goes back to empty, codes included. This cannot be undone."));
         var a = el("div","actions");
-        var no = el("button","btn","Keep it");
-        no.type = "button"; no.addEventListener("click", closeSheet);
-        var yes = el("button","btn btn-primary","Clear everything");
-        yes.type = "button";
+        var no = el("button","btn","Keep it"); no.type = "button"; no.addEventListener("click", closeSheet);
+        var yes = el("button","btn btn-primary","Clear everything"); yes.type = "button";
         yes.addEventListener("click", function(){
-          state.names = []; state.rules = []; state.pairs = null;
-          state.revealed = []; state.budget = ""; state.date = ""; state.step = 1;
+          var hadCodes = !!state.codes;
+          state.names = []; state.rules = []; state.pairs = null; state.revealed = [];
+          state.budget = ""; state.date = ""; state.step = 1; state.drawId = "";
+          state.codes = null; state.phoneDrawId = "";
           save(); closeSheet(); render();
+          if(hadCodes) turnPhoneOff();
         });
         a.appendChild(no); a.appendChild(yes); s.appendChild(a);
       });
     });
 
     overlay.addEventListener("click", function(e){ if(e.target === overlay) closeSheet(); });
-    document.addEventListener("keydown", function(e){
-      if(e.key === "Escape" && !overlay.hidden) closeSheet();
+    document.addEventListener("keydown", function(e){ if(e.key === "Escape" && !overlay.hidden) closeSheet(); });
+  }
+
+  function wireStudent(){
+    $("svBack").addEventListener("click", function(){ svShow("pick"); });
+    $("svHide").addEventListener("click", function(){ $("svGiftee").textContent = ""; svShow("pick"); });
+    $("svOpen").addEventListener("click", svOpen);
+    $("svInput").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); svOpen(); } });
+    $("svTeacher").addEventListener("click", function(){
+      $("studentView").hidden = true; $("teacherView").hidden = false;
     });
   }
 
   function start(snap){
-    var incoming = (snap && snap.state) ? snap.state : load();
-    adopt(incoming || {});
-    wire();
-    render();
+    bundle = readBundle();
+    adopt((snap && snap.state) ? snap.state : load());
+    wireTeacher(); wireStudent(); render();
+
+    var studentMode = bundle.items.length > 0 && state.names.length === 0;
+    $("studentView").hidden = !studentMode;
+    $("teacherView").hidden = studentMode;
+    if(studentMode){
+      svRenderGrid();
+      var me = recallMe();
+      var known = me && bundle.items.some(function(it){ return it.n === me.n; });
+      $("svIntro").textContent = known
+        ? "Tap your name and type your code to see your person again."
+        : "Find your name, then type the code your teacher gave you.";
+      svShow("pick");
+    }
   }
 
   try{
