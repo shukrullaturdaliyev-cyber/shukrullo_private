@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Classroom Secret Santa</title>
-<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students can take turns on one device, each name locking once opened, or get a private code and open their own match on their own phone from the shared link. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
+<meta name="claude:search" content="A Secret Santa organizer for a class or group. Type in or paste student names, let everyone write a short wish list, set a gift budget and an exchange date, then draw names so nobody gets themselves. Students can take turns on one device, each name locking once opened, or get a private code and open their own match and their person's wish on their own phone from the shared link. Also known as a gift exchange drawing, Kris Kringle, or a Secret Santa name generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -154,6 +154,9 @@ details.opts[open] summary{margin-bottom:10px}
 .sv-head p{color:var(--muted);margin:8px 0 0;font-size:15px}
 .sv-card{text-align:center}
 .sv-card .giftee{margin-top:14px}
+.wish{margin:14px auto 0;max-width:34ch;background:var(--surface-2);border-radius:12px;padding:12px 14px;text-align:left}
+.wish .k{font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--muted)}
+.wish .t{margin-top:4px;font-size:15.5px;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
 footer{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
@@ -198,6 +201,7 @@ footer button{font-size:13.5px}
     <div class="eyebrow" id="svResultEyebrow" style="font-size:13px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--muted)"></div>
     <div class="giftee reveal-pop" id="svGiftee"></div>
     <div class="meta" id="svMeta"></div>
+    <div id="svWish"></div>
     <p class="hint">Keep it to yourself. You can come back to this page any time with your code.</p>
     <div class="row" style="justify-content:center;margin-top:16px">
       <button class="btn" id="svHide" type="button">Hide it</button>
@@ -230,10 +234,13 @@ footer button{font-size:13.5px}
       <span class="num">1</span><span class="lab">Names<span class="sub" id="tab1sub">Nobody yet</span></span>
     </button>
     <button class="step" id="tab2" role="tab" aria-selected="false" aria-controls="panel2" data-step="2">
-      <span class="num">2</span><span class="lab">Draw<span class="sub" id="tab2sub">Not drawn</span></span>
+      <span class="num">2</span><span class="lab">Wishes<span class="sub" id="tab2sub">Optional</span></span>
     </button>
     <button class="step" id="tab3" role="tab" aria-selected="false" aria-controls="panel3" data-step="3">
-      <span class="num">3</span><span class="lab">Hand out<span class="sub" id="tab3sub">Waiting on the draw</span></span>
+      <span class="num">3</span><span class="lab">Draw<span class="sub" id="tab3sub">Not drawn</span></span>
+    </button>
+    <button class="step" id="tab4" role="tab" aria-selected="false" aria-controls="panel4" data-step="4">
+      <span class="num">4</span><span class="lab">Hand out<span class="sub" id="tab4sub">Waiting on the draw</span></span>
     </button>
   </nav>
 
@@ -283,12 +290,27 @@ footer button{font-size:13.5px}
     </div>
 
     <div class="row" style="justify-content:flex-end">
-      <button class="btn btn-primary btn-big" id="toDraw" type="button" style="max-width:260px">Next: draw the names</button>
+      <button class="btn btn-primary btn-big" id="toDraw" type="button" style="max-width:260px">Next: wish lists</button>
     </div>
   </section>
 
   <!-- STEP 2 -->
   <section class="panel" id="panel2" role="tabpanel" aria-labelledby="tab2" hidden>
+    <div class="card">
+      <h2>What would everyone like? <span class="tag">Optional</span></h2>
+      <p class="lede" id="wishLede">Pass the device around once before the draw. Each student taps their own name and writes a hint or two. Whoever draws them sees it.</p>
+      <div class="progress-bar"><i id="wishFill" style="width:0%"></i></div>
+      <div class="name-grid" id="wishGrid"></div>
+      <p class="hint">Wishes are not secret: anyone at the device can read or change them. Keep it to the kind of thing they would like, not who they hope to get.</p>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn" id="backNames2" type="button">Back to names</button>
+      <button class="btn btn-primary" id="toDraw2" type="button">Next: draw the names</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="panel" id="panel3" role="tabpanel" aria-labelledby="tab3" hidden>
     <div class="card">
       <h2>Gift details</h2>
       <p class="lede">Shown on every student's card when they open their name. Leave blank to hide.</p>
@@ -311,13 +333,13 @@ footer button{font-size:13.5px}
       <p class="hint" id="redrawHint" hidden>Drawing again wipes every reveal, so only do it before students start opening their names.</p>
     </div>
     <div class="row" style="justify-content:space-between">
-      <button class="btn" id="backNames" type="button">Back to names</button>
+      <button class="btn" id="backNames" type="button">Back to wishes</button>
       <button class="btn btn-primary" id="toReveal" type="button" hidden>Next: hand out the names</button>
     </div>
   </section>
 
-  <!-- STEP 3 -->
-  <section class="panel" id="panel3" role="tabpanel" aria-labelledby="tab3" hidden>
+  <!-- STEP 4 -->
+  <section class="panel" id="panel4" role="tabpanel" aria-labelledby="tab4" hidden>
     <div class="card">
       <h2>On this device</h2>
       <p class="lede" id="revealLede">Pass the device to one student at a time. Each name can be opened once, then it locks.</p>
@@ -397,7 +419,7 @@ footer button{font-size:13.5px}
   var ME_KEY = "classroom-secret-santa-me-v1";
   var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-  var state = { names:[], rules:[], pairs:null, revealed:[], budget:"", date:"", step:1,
+  var state = { names:[], rules:[], pairs:null, revealed:[], wishes:{}, budget:"", date:"", step:1,
                 drawId:"", codes:null, phoneDrawId:"", shareLink:"" };
   var bundle = { v:1, budget:"", date:"", items:[] };
   var svName = "";
@@ -418,7 +440,8 @@ footer button{font-size:13.5px}
     state.revealed = Array.isArray(d.revealed) ? d.revealed.filter(function(n){return typeof n==="string";}) : [];
     state.budget   = typeof d.budget === "string" ? d.budget : "";
     state.date     = typeof d.date === "string" ? d.date : "";
-    state.step     = (d.step === 2 || d.step === 3) ? d.step : 1;
+    state.wishes   = (d.wishes && typeof d.wishes === "object" && !Array.isArray(d.wishes)) ? d.wishes : {};
+    state.step     = (d.step >= 2 && d.step <= 4) ? d.step : 1;
     state.drawId   = typeof d.drawId === "string" ? d.drawId : "";
     state.codes    = (d.codes && typeof d.codes === "object" && !Array.isArray(d.codes)) ? d.codes : null;
     state.phoneDrawId = typeof d.phoneDrawId === "string" ? d.phoneDrawId : "";
@@ -568,6 +591,31 @@ footer button{font-size:13.5px}
     });
   }
 
+  function renderWishes(){
+    var grid = $("wishGrid"); grid.textContent = "";
+    var done = 0;
+    state.names.forEach(function(name){
+      var filled = !!state.wishes[name];
+      if(filled) done++;
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "name-btn" + (filled ? " done" : "");
+      var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = name;
+      btn.appendChild(nm);
+      if(filled){
+        var t = document.createElement("span"); t.className = "tick"; t.textContent = "\u2713";
+        t.setAttribute("aria-label","wish written"); btn.appendChild(t);
+      }
+      btn.addEventListener("click", function(){ openWish(name); });
+      grid.appendChild(btn);
+    });
+    var n = state.names.length;
+    $("wishFill").style.width = (n ? Math.round(done/n*100) : 0) + "%";
+    $("tab2sub").textContent = n === 0 ? "Optional" : done + " of " + n + " written";
+    $("wishLede").textContent = (n && done === n)
+      ? "Everyone has written a wish. Their Secret Santa will see it."
+      : "Pass the device around once before the draw. Each student taps their own name and writes a hint or two. Whoever draws them sees it.";
+  }
+
   function renderDraw(){
     $("sCount").textContent = state.names.length;
     $("sRules").textContent = state.rules.length;
@@ -578,7 +626,7 @@ footer button{font-size:13.5px}
     $("drawBtn").disabled = state.names.length < 3;
     $("redrawHint").hidden = !state.pairs;
     $("toReveal").hidden = !state.pairs;
-    $("tab2sub").textContent = state.pairs ? "Names drawn" : (state.names.length < 3 ? "Add three names first" : "Ready to draw");
+    $("tab3sub").textContent = state.pairs ? "Names drawn" : (state.names.length < 3 ? "Add three names first" : "Ready to draw");
   }
 
   function renderReveal(){
@@ -588,7 +636,7 @@ footer button{font-size:13.5px}
       p.className = "hint"; p.textContent = "Draw the names first.";
       grid.appendChild(p);
       $("progFill").style.width = "0%";
-      $("tab3sub").textContent = "Waiting on the draw";
+      $("tab4sub").textContent = "Waiting on the draw";
       return;
     }
     var done = 0;
@@ -611,7 +659,7 @@ footer button{font-size:13.5px}
     $("revealLede").textContent = done === state.names.length
       ? "Everyone has opened their name on this device."
       : "Pass the device to one student at a time. " + done + " of " + state.names.length + " have opened their name.";
-    $("tab3sub").textContent = done + " of " + state.names.length + " opened";
+    $("tab4sub").textContent = done + " of " + state.names.length + " opened";
 
     var ul = $("pairList"); ul.textContent = "";
     state.pairs.forEach(function(p){
@@ -643,20 +691,22 @@ footer button{font-size:13.5px}
   }
 
   function render(){
-    renderRoster(); renderRuleControls(); renderDraw(); renderReveal(); renderPhone();
-    [1,2,3].forEach(function(i){
+    renderRoster(); renderRuleControls(); renderWishes(); renderDraw(); renderReveal(); renderPhone();
+    [1,2,3,4].forEach(function(i){
       var on = state.step === i;
       $("tab"+i).setAttribute("aria-selected", on ? "true" : "false");
       $("panel"+i).hidden = !on;
     });
-    $("tab2").disabled = state.names.length < 3;
-    $("tab3").disabled = !state.pairs;
+    $("tab2").disabled = state.names.length === 0;
+    $("tab3").disabled = state.names.length < 3;
+    $("tab4").disabled = !state.pairs;
     $("toDraw").disabled = state.names.length < 3;
   }
 
   function go(step){
-    if(step === 2 && state.names.length < 3) return;
-    if(step === 3 && !state.pairs) return;
+    if(step === 2 && state.names.length === 0) return;
+    if(step === 3 && state.names.length < 3) return;
+    if(step === 4 && !state.pairs) return;
     state.step = step; save(); render();
     window.scrollTo({ top:0, behavior:"smooth" });
   }
@@ -673,11 +723,12 @@ footer button{font-size:13.5px}
   function removeName(name){
     state.names = state.names.filter(function(n){ return n !== name; });
     state.rules = state.rules.filter(function(r){ return r[0] !== name && r[1] !== name; });
+    delete state.wishes[name];
     clearDraw(); save(); render();
   }
   function clearDraw(){
     state.pairs = null; state.revealed = []; state.drawId = "";
-    if(state.step === 3) state.step = 2;
+    if(state.step === 4) state.step = 3;
   }
 
   /* ---------- overlay ---------- */
@@ -698,6 +749,13 @@ footer button{font-size:13.5px}
     var first = sheet.querySelector("button");
     if(first) first.focus();
   }
+  function wishBlock(text){
+    if(!text) return null;
+    var w = el("div","wish");
+    w.appendChild(el("div","k","What they would like"));
+    w.appendChild(el("div","t", text));
+    return w;
+  }
   function metaRow(budget, date){
     if(!budget && !date) return null;
     var m = el("div","meta");
@@ -710,6 +768,31 @@ footer button{font-size:13.5px}
       b2.appendChild(el("b", null, prettyDate(date))); m.appendChild(b2);
     }
     return m;
+  }
+
+  function openWish(name){
+    showSheet(function(s){
+      s.appendChild(el("div","eyebrow","Wish list"));
+      var h = el("h3", null, "What would you like, " + name + "?"); h.id = "sheetTitle"; s.appendChild(h);
+      s.appendChild(el("p", null, "One or two hints is plenty. Only the person who draws you reads it."));
+      var ta = document.createElement("textarea");
+      ta.maxLength = 160;
+      ta.style.marginTop = "14px"; ta.style.minHeight = "90px"; ta.style.textAlign = "left";
+      ta.placeholder = "e.g. a book about space, anything with cats, mint chocolate";
+      ta.value = state.wishes[name] || "";
+      s.appendChild(ta);
+      var a = el("div","actions");
+      var cancel = el("button","btn","Cancel"); cancel.type = "button";
+      cancel.addEventListener("click", closeSheet);
+      var keep = el("button","btn btn-primary","Save"); keep.type = "button";
+      keep.addEventListener("click", function(){
+        var v = tidy(ta.value);
+        if(v) state.wishes[name] = v.slice(0,160); else delete state.wishes[name];
+        save(); closeSheet(); render();
+      });
+      a.appendChild(cancel); a.appendChild(keep); s.appendChild(a);
+      setTimeout(function(){ ta.focus(); }, 0);
+    });
   }
 
   function openFor(name, alreadyOpened){
@@ -764,6 +847,8 @@ footer button{font-size:13.5px}
       var g = el("div","giftee reveal-pop", target); g.id = "sheetTitle"; s.appendChild(g);
       var m = metaRow(state.budget, state.date);
       if(m) s.appendChild(m);
+      var w = wishBlock(state.wishes[target]);
+      if(w) s.appendChild(w);
       s.appendChild(el("p", null, "Keep it secret. Tap Done and hand the device to the next person."));
       var a = el("div","actions");
       var done = el("button","btn btn-primary","Done \u2014 hide it"); done.type = "button";
@@ -828,7 +913,8 @@ footer button{font-size:13.5px}
     var codes = {};
     state.names.forEach(function(n){ codes[n] = makeCode(); });
     var jobs = state.pairs.map(function(p){
-      return seal(codes[p.g], p.r).then(function(rec){
+      var payload = JSON.stringify({ r:p.r, w:state.wishes[p.r] || "" });
+      return seal(codes[p.g], payload).then(function(rec){
         return { n:p.g, s:rec.s, i:rec.i, c:rec.c };
       });
     });
@@ -933,13 +1019,21 @@ footer button{font-size:13.5px}
 
     var btn = $("svOpen");
     btn.disabled = true; btn.textContent = "Checking\u2026";
-    unseal(code, rec).then(function(target){
+    unseal(code, rec).then(function(plain){
+      var target = plain, wish = "";
+      try{
+        var obj = JSON.parse(plain);
+        if(obj && typeof obj.r === "string"){ target = obj.r; wish = typeof obj.w === "string" ? obj.w : ""; }
+      }catch(e){}
       rememberMe(svName, code);
       $("svResultEyebrow").textContent = svName + ", you are the Secret Santa for";
       $("svGiftee").textContent = target;
       var meta = $("svMeta"); meta.textContent = "";
       var m = metaRow(bundle.budget, bundle.date);
       if(m){ while(m.firstChild) meta.appendChild(m.firstChild); }
+      var wrap = $("svWish"); wrap.textContent = "";
+      var w = wishBlock(wish);
+      if(w) wrap.appendChild(w);
       svShow("result");
       window.scrollTo({ top:0, behavior:"smooth" });
       confetti();
@@ -983,10 +1077,12 @@ footer button{font-size:13.5px}
       state.rules.push([a,b]); clearDraw(); save(); render();
     });
     $("toDraw").addEventListener("click", function(){ go(2); });
-    $("backNames").addEventListener("click", function(){ go(1); });
-    $("toReveal").addEventListener("click", function(){ go(3); });
-    $("backDraw").addEventListener("click", function(){ go(2); });
-    [1,2,3].forEach(function(i){ $("tab"+i).addEventListener("click", function(){ go(i); }); });
+    $("backNames2").addEventListener("click", function(){ go(1); });
+    $("toDraw2").addEventListener("click", function(){ go(3); });
+    $("backNames").addEventListener("click", function(){ go(2); });
+    $("toReveal").addEventListener("click", function(){ go(4); });
+    $("backDraw").addEventListener("click", function(){ go(3); });
+    [1,2,3,4].forEach(function(i){ $("tab"+i).addEventListener("click", function(){ go(i); }); });
     $("budget").addEventListener("input", function(){ state.budget = $("budget").value; save(); });
     $("exchange").addEventListener("change", function(){ state.date = $("exchange").value; save(); });
 
@@ -1000,7 +1096,7 @@ footer button{font-size:13.5px}
       }
       state.pairs = result; state.revealed = [];
       state.drawId = b64(bytes(8));
-      save(); render(); go(3);
+      save(); render(); go(4);
     });
 
     $("phoneOn").addEventListener("click", turnPhoneOn);
@@ -1029,7 +1125,10 @@ footer button{font-size:13.5px}
     });
     $("copyPairs").addEventListener("click", function(){
       if(!state.pairs) return;
-      copyText(state.pairs.map(function(p){ return p.g + " buys for " + p.r; }).join("\n"), $("copyMsg"));
+      copyText(state.pairs.map(function(p){
+        var w = state.wishes[p.r];
+        return p.g + " buys for " + p.r + (w ? " (wants: " + w + ")" : "");
+      }).join("\n"), $("copyMsg"));
     });
     $("resetReveals").addEventListener("click", function(){ state.revealed = []; save(); render(); });
     $("startOver").addEventListener("click", function(){
@@ -1043,7 +1142,7 @@ footer button{font-size:13.5px}
         yes.addEventListener("click", function(){
           var hadCodes = !!state.codes;
           state.names = []; state.rules = []; state.pairs = null; state.revealed = [];
-          state.budget = ""; state.date = ""; state.step = 1; state.drawId = "";
+          state.wishes = {}; state.budget = ""; state.date = ""; state.step = 1; state.drawId = "";
           state.codes = null; state.phoneDrawId = "";
           save(); closeSheet(); render();
           if(hadCodes) turnPhoneOff();
@@ -1058,7 +1157,7 @@ footer button{font-size:13.5px}
 
   function wireStudent(){
     $("svBack").addEventListener("click", function(){ svShow("pick"); });
-    $("svHide").addEventListener("click", function(){ $("svGiftee").textContent = ""; svShow("pick"); });
+    $("svHide").addEventListener("click", function(){ $("svGiftee").textContent = ""; $("svWish").textContent = ""; svShow("pick"); });
     $("svOpen").addEventListener("click", svOpen);
     $("svInput").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); svOpen(); } });
     $("svTeacher").addEventListener("click", function(){
