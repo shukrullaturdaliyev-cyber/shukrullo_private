@@ -258,6 +258,11 @@ footer button{font-size:13.5px}
       </div>
       <p class="hint">Use the name each student will recognise on screen. Two students with the same first name need something to tell them apart, like <em>Ali K.</em> and <em>Ali T.</em></p>
 
+      <div class="row" id="seedRow" hidden style="margin-top:12px;align-items:center">
+        <button class="btn" id="seedBtn" type="button">Add my class list</button>
+        <span class="hint" id="seedHint" style="margin:0"></span>
+      </div>
+
       <details class="opts" id="pasteWrap">
         <summary>Paste a list instead</summary>
         <label for="pasteBox">One name per line, or separated by commas</label>
@@ -272,7 +277,7 @@ footer button{font-size:13.5px}
       </div>
       <ul class="roster" id="roster"></ul>
       <div class="empty" id="rosterEmpty">
-        No names yet. Add at least three.
+        No names yet. Use the button above to put your class list back, or add names one by one.
         <div style="margin-top:10px"><button class="btn btn-quiet" id="sampleBtn" type="button">Fill in six example names to try it out</button></div>
       </div>
     </div>
@@ -405,6 +410,8 @@ footer button{font-size:13.5px}
 </div>
 <canvas id="confetti" hidden></canvas>
 
+<script id="classlist" type="application/json">["Abdullah", "Abdul Khalil", "Mr. Abdullah", "Yusuf", "Amir", "Nader", "Dilnura", "Diyara", "Durdana", "Shabnam", "Shahrukh", "Abduazim", "Madina", "Mubina", "Kumush", "Oyxon", "Irada", "Azaza"]</script>
+
 <script id="bundle" type="application/json">{"v":1,"budget":"","date":"","items":[]}</script>
 
 <script>
@@ -422,6 +429,12 @@ footer button{font-size:13.5px}
   var state = { names:[], rules:[], pairs:null, revealed:[], wishes:{}, budget:"", date:"", step:1,
                 drawId:"", codes:null, phoneDrawId:"", shareLink:"" };
   var bundle = { v:1, budget:"", date:"", items:[] };
+  var SEED = (function(){
+    try{
+      var d = JSON.parse(document.getElementById("classlist").textContent || "[]");
+      return Array.isArray(d) ? d.filter(function(n){ return typeof n === "string" && n.trim(); }) : [];
+    }catch(e){ return []; }
+  })();
   var svName = "";
 
   /* ---------- storage ---------- */
@@ -565,6 +578,13 @@ footer button{font-size:13.5px}
     $("rosterCount").textContent = n === 1 ? "1 student" : n + " students";
     $("rosterEmpty").hidden = n > 0;
     $("clearNames").hidden = n === 0;
+    var missing = SEED.filter(function(x){ return !has(x); });
+    $("seedRow").hidden = missing.length === 0;
+    $("seedBtn").textContent = "Add my class list (" + missing.length + ")";
+    $("seedHint").textContent = missing.length < SEED.length
+      ? (SEED.length - missing.length) + " of " + SEED.length + " are already on the list"
+      : SEED.length + " names, saved into this page";
+    $("sampleBtn").hidden = SEED.length > 0;
     $("tab1sub").textContent = n === 0 ? "Nobody yet" : (n === 1 ? "1 student" : n + " students");
   }
 
@@ -1060,6 +1080,11 @@ footer button{font-size:13.5px}
       if(added){ clearDraw(); save(); render(); }
       $("pasteBox").value = ""; $("pasteWrap").open = false;
     });
+    $("seedBtn").addEventListener("click", function(){
+      var added = 0;
+      SEED.forEach(function(n){ if(addName(n)) added++; });
+      if(added){ clearDraw(); save(); render(); }
+    });
     $("sampleBtn").addEventListener("click", function(){
       ["Aziza","Bekzod","Dilnoza","Eldor","Gulnora","Jasur"].forEach(addName);
       clearDraw(); save(); render();
@@ -1167,10 +1192,16 @@ footer button{font-size:13.5px}
 
   function start(snap){
     bundle = readBundle();
-    adopt((snap && snap.state) ? snap.state : load());
+    var stored = (snap && snap.state) ? snap.state : load();
+    var hadStored = !!stored;
+    adopt(stored);
+    var studentMode = bundle.items.length > 0 && !hadStored;
+    if(!studentMode && !hadStored && SEED.length){
+      SEED.forEach(addName);
+      save();
+    }
     wireTeacher(); wireStudent(); render();
 
-    var studentMode = bundle.items.length > 0 && state.names.length === 0;
     $("studentView").hidden = !studentMode;
     $("teacherView").hidden = studentMode;
     if(studentMode){
