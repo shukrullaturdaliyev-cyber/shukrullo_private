@@ -431,7 +431,7 @@ footer button{font-size:13.5px}
 </div>
 <canvas id="confetti" hidden></canvas>
 
-<script id="classlist" type="application/json">{"groups": [{"name": "My class", "students": [{"n": "Abdullah", "w": ""}, {"n": "Abdul Khalil", "w": ""}, {"n": "Mr. Abdullah", "w": ""}, {"n": "Yusuf", "w": ""}, {"n": "Amir", "w": ""}, {"n": "Nader", "w": ""}, {"n": "Dilnura", "w": ""}, {"n": "Diyara", "w": ""}, {"n": "Durdana", "w": ""}, {"n": "Shabnam", "w": ""}, {"n": "Shahrukh", "w": ""}, {"n": "Abduazim", "w": ""}, {"n": "Madina", "w": ""}, {"n": "Mubina", "w": ""}, {"n": "Kumush", "w": ""}, {"n": "Oyxon", "w": ""}, {"n": "Irada", "w": ""}, {"n": "Azaza", "w": ""}]}]}</script>
+<script id="classlist" type="application/json">{"groups": [{"name": "Ya tebya mognu", "budget": "50,000 - 100,000 so'm", "students": []}, {"name": "Milleseicento", "budget": "50,000 - 100,000 so'm", "students": []}, {"name": "Panda", "budget": "100,000 - 150,000 so'm", "students": []}]}</script>
 
 <script id="bundle" type="application/json">{"v":1,"budget":"","date":"","items":[]}</script>
 
@@ -461,15 +461,16 @@ footer button{font-size:13.5px}
       var d = JSON.parse(document.getElementById("classlist").textContent || "null");
       if(Array.isArray(d)){
         var ss = d.map(student).filter(function(x){ return x && x.n; });
-        return ss.length ? [{ name:"My class", students:ss }] : [];
+        return ss.length ? [{ name:"My class", budget:"", students:ss }] : [];
       }
       if(d && Array.isArray(d.groups)){
         return d.groups.map(function(g,i){
           return {
             name: (g && typeof g.name === "string" && g.name.trim()) ? g.name.trim().slice(0,40) : ("Group " + (i+1)),
+            budget: (g && typeof g.budget === "string") ? tidy(g.budget).slice(0,40) : "",
             students: (Array.isArray(g && g.students) ? g.students : []).map(student).filter(function(x){ return x && x.n; })
           };
-        }).filter(function(g){ return g.students.length; });
+        }).filter(function(g){ return g.students.length || g.budget; });
       }
     }catch(e){}
     return [];
@@ -487,7 +488,8 @@ footer button{font-size:13.5px}
     var n = 0;
     SEED.forEach(function(sg){
       var g = groupByName(sg.name);
-      if(!g){ n += sg.students.length; return; }
+      if(!g){ n += Math.max(1, sg.students.length); return; }
+      if(sg.budget && !g.budget) n++;
       sg.students.forEach(function(st){
         var there = g.names.some(function(x){ return x.toLocaleLowerCase() === st.n.toLocaleLowerCase(); });
         if(!there || (st.w && !g.wishes[st.n])) n++;
@@ -499,6 +501,7 @@ footer button{font-size:13.5px}
     SEED.forEach(function(sg){
       var g = groupByName(sg.name);
       if(!g){ g = blankGroup(sg.name); store.groups.push(g); }
+      if(sg.budget && !g.budget) g.budget = sg.budget;
       sg.students.forEach(function(st){
         var there = g.names.some(function(x){ return x.toLocaleLowerCase() === st.n.toLocaleLowerCase(); });
         if(!there){
