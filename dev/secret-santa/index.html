@@ -431,7 +431,7 @@ footer button{font-size:13.5px}
 </div>
 <canvas id="confetti" hidden></canvas>
 
-<script id="classlist" type="application/json">["Abdullah", "Abdul Khalil", "Mr. Abdullah", "Yusuf", "Amir", "Nader", "Dilnura", "Diyara", "Durdana", "Shabnam", "Shahrukh", "Abduazim", "Madina", "Mubina", "Kumush", "Oyxon", "Irada", "Azaza"]</script>
+<script id="classlist" type="application/json">{"groups": [{"name": "My class", "students": [{"n": "Abdullah", "w": ""}, {"n": "Abdul Khalil", "w": ""}, {"n": "Mr. Abdullah", "w": ""}, {"n": "Yusuf", "w": ""}, {"n": "Amir", "w": ""}, {"n": "Nader", "w": ""}, {"n": "Dilnura", "w": ""}, {"n": "Diyara", "w": ""}, {"n": "Durdana", "w": ""}, {"n": "Shabnam", "w": ""}, {"n": "Shahrukh", "w": ""}, {"n": "Abduazim", "w": ""}, {"n": "Madina", "w": ""}, {"n": "Mubina", "w": ""}, {"n": "Kumush", "w": ""}, {"n": "Oyxon", "w": ""}, {"n": "Irada", "w": ""}, {"n": "Azaza", "w": ""}]}]}</script>
 
 <script id="bundle" type="application/json">{"v":1,"budget":"","date":"","items":[]}</script>
 
@@ -452,11 +452,65 @@ footer button{font-size:13.5px}
   var state = null;            /* a reference to the active group inside store */
   var bundle = { v:2, groups:[] };
   var SEED = (function(){
+    function student(x){
+      if(typeof x === "string") return { n: tidy(x).slice(0,40), w:"" };
+      if(x && typeof x.n === "string") return { n: tidy(x.n).slice(0,40), w: typeof x.w === "string" ? tidy(x.w).slice(0,160) : "" };
+      return null;
+    }
     try{
-      var d = JSON.parse(document.getElementById("classlist").textContent || "[]");
-      return Array.isArray(d) ? d.filter(function(n){ return typeof n === "string" && n.trim(); }) : [];
-    }catch(e){ return []; }
+      var d = JSON.parse(document.getElementById("classlist").textContent || "null");
+      if(Array.isArray(d)){
+        var ss = d.map(student).filter(function(x){ return x && x.n; });
+        return ss.length ? [{ name:"My class", students:ss }] : [];
+      }
+      if(d && Array.isArray(d.groups)){
+        return d.groups.map(function(g,i){
+          return {
+            name: (g && typeof g.name === "string" && g.name.trim()) ? g.name.trim().slice(0,40) : ("Group " + (i+1)),
+            students: (Array.isArray(g && g.students) ? g.students : []).map(student).filter(function(x){ return x && x.n; })
+          };
+        }).filter(function(g){ return g.students.length; });
+      }
+    }catch(e){}
+    return [];
   })();
+  function seedCount(){
+    return SEED.reduce(function(n,g){ return n + g.students.length; }, 0);
+  }
+  function groupByName(name){
+    for(var i=0;i<store.groups.length;i++){
+      if(store.groups[i].name.toLocaleLowerCase() === name.toLocaleLowerCase()) return store.groups[i];
+    }
+    return null;
+  }
+  function seedPending(){
+    var n = 0;
+    SEED.forEach(function(sg){
+      var g = groupByName(sg.name);
+      if(!g){ n += sg.students.length; return; }
+      sg.students.forEach(function(st){
+        var there = g.names.some(function(x){ return x.toLocaleLowerCase() === st.n.toLocaleLowerCase(); });
+        if(!there || (st.w && !g.wishes[st.n])) n++;
+      });
+    });
+    return n;
+  }
+  function loadSeed(){
+    SEED.forEach(function(sg){
+      var g = groupByName(sg.name);
+      if(!g){ g = blankGroup(sg.name); store.groups.push(g); }
+      sg.students.forEach(function(st){
+        var there = g.names.some(function(x){ return x.toLocaleLowerCase() === st.n.toLocaleLowerCase(); });
+        if(!there){
+          g.names.push(st.n);
+          g.pairs = null; g.revealed = []; g.drawId = "";
+          if(g.step === 4) g.step = 3;
+        }
+        if(st.w && !g.wishes[st.n]) g.wishes[st.n] = st.w;
+      });
+    });
+    save();
+  }
   var svName = "";
   var svGroup = null;
 
@@ -647,12 +701,12 @@ footer button{font-size:13.5px}
     $("rosterCount").textContent = n === 1 ? "1 student" : n + " students";
     $("rosterEmpty").hidden = n > 0;
     $("clearNames").hidden = n === 0;
-    var missing = SEED.filter(function(x){ return !has(x); });
-    $("seedRow").hidden = missing.length === 0;
-    $("seedBtn").textContent = "Add my class list (" + missing.length + ")";
-    $("seedHint").textContent = missing.length < SEED.length
-      ? (SEED.length - missing.length) + " of " + SEED.length + " are already on the list"
-      : SEED.length + " names, saved into this page";
+    var pending = seedPending();
+    $("seedRow").hidden = pending === 0;
+    $("seedBtn").textContent = "Load the sign-up list (" + pending + ")";
+    $("seedHint").textContent = SEED.length > 1
+      ? "Puts everyone who signed up into their own group"
+      : "Puts the " + seedCount() + " names saved in this page back on the list";
     $("sampleBtn").hidden = SEED.length > 0;
     $("tab1sub").textContent = n === 0 ? "Nobody yet" : (n === 1 ? "1 student" : n + " students");
   }
@@ -1265,9 +1319,9 @@ footer button{font-size:13.5px}
       });
     });
     $("seedBtn").addEventListener("click", function(){
-      var added = 0;
-      SEED.forEach(function(n){ if(addName(n)) added++; });
-      if(added){ clearDraw(); save(); render(); }
+      loadSeed();
+      state = activeGroup();
+      render();
     });
     $("sampleBtn").addEventListener("click", function(){
       ["Aziza","Bekzod","Dilnoza","Eldor","Gulnora","Jasur"].forEach(addName);
@@ -1380,17 +1434,14 @@ footer button{font-size:13.5px}
     bundle = readBundle();
     var stored = (snap && snap.store) ? snap.store : loadStore();
     var hadStored = !!stored;
-    if(stored) store = stored;
-    if(!store.groups.length){
-      var first = blankGroup("My class");
-      store.groups.push(first); store.active = first.id;
-    }
-    state = activeGroup();
-
     var studentMode = bundleCount() > 0 && !hadStored;
-    if(!studentMode && !hadStored && SEED.length){
-      SEED.forEach(addName);
+    if(stored) store = stored;
+    if(!studentMode && !hadStored && SEED.length) loadSeed();
+    if(!store.groups.length){
+      store.groups.push(blankGroup("My class"));
     }
+    if(!store.groups.some(function(g){ return g.id === store.active; })) store.active = store.groups[0].id;
+    state = activeGroup();
     if(!studentMode) save();   /* also writes through a migration from the one-roster version */
     wireTeacher(); wireStudent(); render();
 
